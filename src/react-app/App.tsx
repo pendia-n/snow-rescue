@@ -1,66 +1,196 @@
-// src/App.tsx
-
-import { useState } from "react";
-import reactLogo from "./assets/react.svg";
-import viteLogo from "/vite.svg";
-import cloudflareLogo from "./assets/Cloudflare_Logo.svg";
-import honoLogo from "./assets/hono.svg";
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { RIDGES, type Hud } from "./game/types";
+import { World } from "./game/world";
 import "./App.css";
 
-function App() {
-	const [count, setCount] = useState(0);
-	const [name, setName] = useState("unknown");
-
-	return (
-		<>
-			<div>
-				<a href="https://vite.dev" target="_blank">
-					<img src={viteLogo} className="logo" alt="Vite logo" />
-				</a>
-				<a href="https://react.dev" target="_blank">
-					<img src={reactLogo} className="logo react" alt="React logo" />
-				</a>
-				<a href="https://hono.dev/" target="_blank">
-					<img src={honoLogo} className="logo cloudflare" alt="Hono logo" />
-				</a>
-				<a href="https://workers.cloudflare.com/" target="_blank">
-					<img
-						src={cloudflareLogo}
-						className="logo cloudflare"
-						alt="Cloudflare logo"
-					/>
-				</a>
-			</div>
-			<h1>Vite + React + Hono + Cloudflare</h1>
-			<div className="card">
-				<button
-					onClick={() => setCount((count) => count + 1)}
-					aria-label="increment"
-				>
-					count is {count}
-				</button>
-				<p>
-					Edit <code>src/App.tsx</code> and save to test HMR
-				</p>
-			</div>
-			<div className="card">
-				<button
-					onClick={() => {
-						fetch("/api/")
-							.then((res) => res.json() as Promise<{ name: string }>)
-							.then((data) => setName(data.name));
-					}}
-					aria-label="get name"
-				>
-					Name from API is: {name}
-				</button>
-				<p>
-					Edit <code>worker/index.ts</code> to change the name
-				</p>
-			</div>
-			<p className="read-the-docs">Click on the logos to learn more</p>
-		</>
-	);
+function clock(time: number) {
+  const seconds = Math.floor(time);
+  return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
 }
 
-export default App;
+function Panel({ children, variant = "" }: { children: ReactNode; variant?: string }) {
+  return <section className={"panel " + variant}>{children}</section>;
+}
+
+function Celebration({ ridge }: { ridge: number }) {
+  const jumping = ridge % 2 === 1;
+  return (
+    <div className="celebration" role="img" aria-label={jumping ? "The rescued girl jumps and claps" : "The rescued man stands up and smiles"}>
+      <span className="celebration-sun" />
+      <span className="celebration-ground" />
+      <div className={"traveler " + (jumping ? "traveler-jump" : "traveler-stand")}>
+        <span className="head"><i /><b /><em /></span>
+        <span className="ponytail" />
+        <span className="body"><i /></span>
+        <span className="limb arm-left" />
+        <span className="limb arm-right" />
+        <span className="limb leg-left" />
+        <span className="limb leg-right" />
+      </div>
+      <span className="spark spark-one">✦</span>
+      <span className="spark spark-two">✧</span>
+      <span className="spark spark-three">✦</span>
+    </div>
+  );
+}
+
+export default function App() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const worldRef = useRef<World | null>(null);
+  const [hud, setHud] = useState<Hud | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    let world: World;
+    try {
+      world = new World(canvas, setHud);
+    } catch {
+      const notice = requestAnimationFrame(() => setUnavailable(true));
+      return () => cancelAnimationFrame(notice);
+    }
+    worldRef.current = world;
+    let frame = 0;
+    let previous = performance.now();
+    const loop = (now: number) => {
+      world.frame((now - previous) / 1000);
+      previous = now;
+      frame = requestAnimationFrame(loop);
+    };
+    frame = requestAnimationFrame(loop);
+    return () => {
+      cancelAnimationFrame(frame);
+      world.destroy();
+      worldRef.current = null;
+    };
+  }, []);
+
+  const mode = hud?.mode ?? "menu";
+  const playing = mode === "play";
+  const visit = (method: "openMenu" | "openSelect" | "resume" | "pause" | "backToLantern" | "retryRidge" | "nextRidge") => () => worldRef.current?.[method]();
+  const begin = (index: number) => () => worldRef.current?.begin(index);
+  const touch = (key: "left" | "right" | "jump" | "down") => {
+    const release = () => worldRef.current?.setTouch({ [key]: false });
+    return {
+      onPointerDown(event: PointerEvent<HTMLButtonElement>) {
+        event.preventDefault();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        worldRef.current?.sfx.unlock();
+        worldRef.current?.setTouch(key === "jump" ? { jump: true, jumpEdge: true } : { [key]: true });
+      },
+      onPointerUp: release,
+      onPointerCancel: release,
+      onLostPointerCapture: release,
+    };
+  };
+
+  return (
+    <div className="app">
+      <header className="site-head">
+        <a className="brand" href="/" aria-label="Snow Rescue home">
+          <span className="brand-mark" aria-hidden="true">✳</span>
+          <span>SNOW <b>RESCUE</b></span>
+        </a>
+        <a className="hub-link" href="https://balagan.live/#games">On Balagan <span aria-hidden="true">↗</span></a>
+      </header>
+
+      <main className={"main mode-" + mode}>
+        <section className="field" aria-label="Snow Rescue game">
+          <header className="field-head">
+            <div>
+              <span className="label">{playing || mode === "pause" || mode === "clear" || mode === "dead" ? "Ridge " + ((hud?.ridge ?? 0) + 1) + " / " + RIDGES.length : "Alpine rescue game"}</span>
+              <strong>{playing || mode === "pause" || mode === "clear" || mode === "dead" ? hud?.name : "The trailhead"}</strong>
+            </div>
+            <div className="field-actions">
+              {hud && mode !== "menu" && mode !== "select" && <span className="timer" aria-label={"Elapsed " + clock(hud.time)}>{clock(hud.time)}</span>}
+              {hud && <button className="small" type="button" aria-pressed={hud.muted} onClick={() => worldRef.current?.toggleMute()}>{hud.muted ? "Sound off" : "Sound on"}</button>}
+              {playing && <button className="small" type="button" onClick={visit("pause")}>Pause</button>}
+            </div>
+          </header>
+
+          <div className="view">
+            <div className="scene">
+              <canvas ref={canvasRef} aria-label="Snowy platforms, climber, lanterns and rescue beacon" />
+              {playing && <div className="scene-hud">
+                <span>◆ {hud?.coins} / {hud?.coinMax} markers</span>
+                <span>♨ {hud?.lit} / {hud?.lanterns} lanterns</span>
+              </div>}
+            </div>
+
+            {unavailable && <Panel variant="menu-panel"><h1>Snow Rescue</h1><p>This browser couldn’t start the game. Try reloading or opening the page in another browser.</p></Panel>}
+            {mode === "menu" && !unavailable && (
+              <Panel variant="menu-panel">
+                <p className="label">Five ridges · Free solo play</p>
+                <h1>Snow <br />Rescue</h1>
+                <p>Cross the ridge, light the lanterns, and reach the traveler waiting at the beacon.</p>
+                <div className="choices">
+                  <button className="primary" type="button" disabled={!hud} onClick={begin(0)}>Start climbing <span aria-hidden="true">→</span></button>
+                  <button type="button" disabled={!hud} onClick={visit("openSelect")}>Choose a ridge</button>
+                </div>
+              </Panel>
+            )}
+
+            {mode === "select" && hud && (
+              <Panel variant="ridge-panel">
+                <div className="panel-top"><h2>Choose a ridge</h2><button className="small" type="button" onClick={visit("openMenu")}>Back</button></div>
+                <ol className="ridges">
+                  {RIDGES.map((ridge, index) => (
+                    <li key={ridge.name}>
+                      <div className="ridge-number" aria-hidden="true">{String(index + 1).padStart(2, "0")}</div>
+                      <div className="ridge-info"><strong>{ridge.name}</strong><span>{ridge.blurb}</span><small>Route {hud.seeds[index]}{hud.clears[index] ? " · Rescued" : ""}</small></div>
+                      <button className="small ridge-seed" type="button" title={"Generate a new route for " + ridge.name} onClick={() => worldRef.current?.reroll(index)}>New route</button>
+                      <button className="small primary" type="button" aria-label={"Climb " + ridge.name} onClick={begin(index)}>Climb</button>
+                    </li>
+                  ))}
+                </ol>
+              </Panel>
+            )}
+
+            {mode === "pause" && (
+              <Panel variant="result-panel"><p className="label">Paused</p><h2>Take a breath.</h2><p>The ridge will wait.</p>
+                <div className="choices"><button className="primary" type="button" onClick={visit("resume")}>Resume climb</button><button type="button" onClick={visit("retryRidge")}>Restart ridge</button><button type="button" onClick={visit("openSelect")}>Choose a ridge</button></div>
+              </Panel>
+            )}
+
+            {mode === "dead" && (
+              <Panel variant="result-panel"><p className="label">Lost your footing</p><h2>The lantern is still lit.</h2><p>Return to your last checkpoint and keep the markers you’ve found.</p>
+                <div className="choices"><button className="primary" type="button" onClick={visit("backToLantern")}>Return to lantern</button><button type="button" onClick={visit("retryRidge")}>Restart ridge</button></div>
+              </Panel>
+            )}
+
+            {mode === "clear" && hud && (
+              <Panel variant="result-panel finish-panel">
+                <Celebration key={hud.ridge} ridge={hud.ridge} />
+                <div><p className="label">Ridge cleared</p><h2>Rescue complete!</h2>
+                  <p>{hud.name} · {clock(hud.time)} · {hud.coins}/{hud.coinMax} markers</p>
+                  <div className="choices"><button className="primary" type="button" onClick={visit("nextRidge")}>{hud.ridge === RIDGES.length - 1 ? "Choose a ridge" : "Next ridge"}</button><button type="button" onClick={visit("retryRidge")}>Climb again</button></div>
+                </div>
+              </Panel>
+            )}
+          </div>
+
+          {playing && (
+            <div className="control-dock">
+              <div className="movement">
+                <button type="button" aria-label="Move left" {...touch("left")}>←</button>
+                <button type="button" aria-label="Move right" {...touch("right")}>→</button>
+              </div>
+              <p className="dock-tip">{hud?.tip ? "Tap Jump again in the air." : "Reach the orange beacon."}</p>
+              <div className="movement">
+                <button type="button" className="drop" aria-label="Hold to drop through platforms" {...touch("down")}>↓</button>
+                <button type="button" className="primary jump" aria-label="Jump" {...touch("jump")}>Jump</button>
+              </div>
+            </div>
+          )}
+        </section>
+
+        <aside className="guide" aria-label="How to play">
+          <div><strong>Read the ridge</strong><p>Double jump across gaps. Lanterns save your spot. Orange ice and falling icicles can end a climb.</p></div>
+          <div className="input-guide"><strong>Keyboard or touch</strong><p><kbd>←</kbd> <kbd>→</kbd> move <kbd>Space</kbd> jump <kbd>↓</kbd> + jump drops through thin shelves.</p></div>
+        </aside>
+      </main>
+      <footer>Snow Rescue is free to play.</footer>
+    </div>
+  );
+}
