@@ -33,6 +33,9 @@ const COYOTE = 0.11;
 const BUFFER = 0.13;
 const STEP = 1 / 60;
 
+const RESET_COST = 10;
+type Snowball = { x: number; y: number; vx: number; vy: number; radius: number; age: number };
+
 type Box = { x: number; y: number; w: number; h: number };
 
 function overlaps(a: Box, b: Box) {
@@ -57,6 +60,13 @@ export class World {
   trauma = 0;
   flash = 0;
   particles: Particle[] = [];
+  snowballs: Snowball[] = [];
+  wind = 0;
+  private spentCoins = 0;
+  private nextStorm = 9;
+  private stormEnds = 0;
+  private gust = 0;
+  private nextBall = 12;
   save: Save;
   sfx = new Sfx();
   reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -189,9 +199,13 @@ export class World {
   }
 
   backToLantern() {
+    if ((this.mode !== "dead" && this.mode !== "pause") || this.coinBalance() < RESET_COST) return;
     const cps = this.level.checkpoints.filter((c) => c.lit);
     const cp = cps[cps.length - 1] ?? this.level.checkpoints[0];
     if (!cp) return;
+    this.spentCoins += RESET_COST;
+    this.snowballs = [];
+    this.nextBall = this.playTime + 6;
     this.player = this.makePlayer(cp.x, cp.y - PLAYER_H);
     this.player.invuln = 0.85;
     this.resetIcicles();
@@ -262,6 +276,10 @@ export class World {
     }
   }
 
+  private coinBalance() {
+    return this.level.coins.filter(coin => coin.taken).length - this.spentCoins;
+  }
+
   snapshot(): Hud {
     const coins = this.level.coins.filter((c) => c.taken).length;
     const lit = this.level.checkpoints.filter((c) => c.lit).length;
@@ -273,6 +291,9 @@ export class World {
       blurb: this.level.blurb,
       seed: this.level.seed,
       coins,
+      coinBalance: this.coinBalance(),
+      wind: this.wind,
+      snowballNear: this.snowballs.some(ball => Math.abs(ball.x - this.player.x) < 145 && Math.abs(ball.y - this.player.y) < 55),
       coinMax: this.level.coins.length,
       lit,
       lanterns: this.level.checkpoints.length,
@@ -293,6 +314,13 @@ export class World {
     const seed = this.save.seeds[index] ?? 184221;
     this.level = generateLevel(index, seed);
     this.playTime = 0;
+    this.spentCoins = 0;
+    this.wind = 0;
+    this.nextStorm = 7 + Math.random() * 6;
+    this.stormEnds = 0;
+    this.gust = 0;
+    this.nextBall = 10 + Math.random() * 6;
+    this.snowballs = [];
     this.time = 0;
     if (resetPlayer) {
       this.player = this.makePlayer(this.level.spawn.x, this.level.spawn.y);
@@ -443,7 +471,8 @@ export class World {
     }
     p.vx = clamp(p.vx, -MAX_RUN, MAX_RUN);
 
-    p.x += p.vx * dt;
+    this.stepWeather(dt);
+    p.x += (p.vx + this.wind * (p.grounded ? 40 : 62)) * dt;
     this.resolveX();
     p.x = clamp(p.x, 0, this.level.width - p.w);
 
@@ -509,6 +538,45 @@ export class World {
     this.particles = this.particles.filter((part) => part.kind === "snow" || part.kind === "front" || part.life > 0);
 
     this.followCamera(dt);
+  }
+
+  private stepWeather(dt: number) {
+    if (this.playTime >= this.nextStorm) {
+      this.gust = (Math.random() < .5 ? -1 : 1) * (.65 + Math.random() * .35);
+      this.stormEnds = this.playTime + 2.1 + Math.random() * 2.5;
+      this.nextStorm = this.stormEnds + 7 + Math.random() * 9;
+    }
+    const gust = this.playTime < this.stormEnds ? this.gust : 0;
+    this.wind = approach(this.wind, gust, dt * 1.8);
+
+    const p = this.player;
+    if (this.playTime >= this.nextBall) {
+      this.nextBall = this.playTime + 8 + Math.random() * 9;
+      const direction = Math.random() < .78 ? 1 : -1;
+      const x = p.x + direction * (165 + Math.random() * 45);
+      const platforms = this.level.solids.filter(s => x > s.x + 10 && x < s.x + s.w - 10 && Math.abs(s.y - (p.y + p.h)) < 74);
+      const surface = platforms.sort((a, b) => Math.abs(a.y - p.y - p.h) - Math.abs(b.y - p.y - p.h))[0];
+      if (surface) this.snowballs.push({ x, y: surface.y - 11, vx: -direction * (78 + Math.random() * 40), vy: 0, radius: 11, age: 0 });
+      else this.nextBall = this.playTime + 2;
+    }
+    for (const ball of this.snowballs) {
+      ball.age += dt;
+      ball.x += ball.vx * dt;
+      const bottom = ball.y + ball.radius;
+      ball.vy += 450 * dt;
+      ball.y += ball.vy * dt;
+      for (const s of this.level.solids) {
+        if (ball.x >= s.x && ball.x <= s.x + s.w && bottom <= s.y + .1 && ball.y + ball.radius >= s.y) {
+          ball.y = s.y - ball.radius;
+          ball.vy = 0;
+          break;
+        }
+      }
+      const dx = ball.x - clamp(ball.x, p.x, p.x + p.w);
+      const dy = ball.y - clamp(ball.y, p.y, p.y + p.h);
+      if (p.invuln <= 0 && dx * dx + dy * dy < (ball.radius - 1) ** 2) this.die();
+    }
+    this.snowballs = this.snowballs.filter(ball => ball.age < 9 && ball.y < this.level.height && ball.x > -20 && ball.x < this.level.width + 20);
   }
 
   private resetCamera() {

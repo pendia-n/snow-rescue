@@ -89,7 +89,7 @@ export default function App() {
     <div className="app">
       <header className="site-head">
         <a className="brand" href="/" aria-label="Snow Rescue home">
-          <span className="brand-mark" aria-hidden="true">✳</span>
+          <img className="brand-mark" src="/brand.svg" alt="" width="36" height="36" />
           <span>SNOW <b>RESCUE</b></span>
         </a>
         <a className="hub-link" href="https://balagan.live/#games">On Balagan <span aria-hidden="true">↗</span></a>
@@ -113,8 +113,10 @@ export default function App() {
             <div className="scene">
               <canvas ref={canvasRef} aria-label="Snowy platforms, climber, lanterns and rescue beacon" />
               {playing && <div className="scene-hud">
-                <span>◆ {hud?.coins} / {hud?.coinMax} markers</span>
+                <span>◆ {hud?.coinBalance} coins</span>
                 <span>♨ {hud?.lit} / {hud?.lanterns} lanterns</span>
+                {hud?.snowballNear && <span>Snowball · Jump</span>}
+                {hud && Math.abs(hud.wind) > .2 && <span>Gust {hud.wind > 0 ? "→" : "←"}</span>}
               </div>}
             </div>
 
@@ -149,13 +151,13 @@ export default function App() {
 
             {mode === "pause" && (
               <Panel variant="result-panel"><p className="label">Paused</p><h2>Take a breath.</h2><p>The ridge will wait.</p>
-                <div className="choices"><button className="primary" type="button" onClick={visit("resume")}>Resume climb</button><button type="button" onClick={visit("retryRidge")}>Restart ridge</button><button type="button" onClick={visit("openSelect")}>Choose a ridge</button></div>
+                <div className="choices"><button className="primary" type="button" onClick={visit("resume")}>Resume climb</button><button type="button" disabled={(hud?.coinBalance ?? 0) < 10} onClick={visit("backToLantern")}>Last lantern · 10 coins</button><button type="button" onClick={visit("retryRidge")}>Restart ridge</button><button type="button" onClick={visit("openSelect")}>Choose a ridge</button></div>
               </Panel>
             )}
 
             {mode === "dead" && (
-              <Panel variant="result-panel"><p className="label">Lost your footing</p><h2>The lantern is still lit.</h2><p>Return to your last checkpoint and keep the markers you’ve found.</p>
-                <div className="choices"><button className="primary" type="button" onClick={visit("backToLantern")}>Return to lantern</button><button type="button" onClick={visit("retryRidge")}>Restart ridge</button></div>
+              <Panel variant="result-panel"><p className="label">Lost your footing</p><h2>The lantern is still lit.</h2><p>Spend 10 coins from this run to return to your last lit lantern, or start the ridge again.</p>
+                <div className="choices"><button className="primary" type="button" disabled={(hud?.coinBalance ?? 0) < 10} onClick={visit("backToLantern")}>Return to lantern · 10 coins</button><button type="button" onClick={visit("retryRidge")}>Restart ridge</button></div>
               </Panel>
             )}
 

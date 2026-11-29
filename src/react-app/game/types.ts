@@ -110,6 +110,9 @@ export type Hud = {
   blurb: string;
   seed: number;
   coins: number;
+  coinBalance: number;
+  wind: number;
+  snowballNear: boolean;
   coinMax: number;
   lit: number;
   lanterns: number;

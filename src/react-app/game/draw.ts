@@ -70,6 +70,33 @@ export function drawWorld(world: World) {
     if (ic.x < camX - 15 || ic.x > camX + VIEW_W + 15) continue;
     if (ic.state !== "gone") drawIcicle(ctx, ic.x - camX, ic.y - camY, ic.state === "fall");
   }
+  for (const ball of world.snowballs) {
+    ctx.save();
+    ctx.translate(ball.x - camX, ball.y - camY);
+    ctx.rotate(ball.age * ball.vx / ball.radius);
+    ctx.fillStyle = "#f2f2e9";
+    ctx.strokeStyle = "#91b3cb";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, ball.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(-2, 1, 5, .3, Math.PI * 1.7);
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (Math.abs(world.wind) > .18 && !world.reducedMotion) {
+    ctx.strokeStyle = "#f5f5ff88";
+    for (let i=0; i<12; i++) {
+      const x = ((i * 79 + world.playTime * world.wind * 90) % (VIEW_W + 32) + (VIEW_W + 32)) % (VIEW_W + 32) - 16;
+      const y = (i * 83) % VIEW_H;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + world.wind * 20, y + 2);
+      ctx.stroke();
+    }
+  }
   for (const c of level.coins) {
     if (!c.taken && c.x > camX - 12 && c.x < camX + VIEW_W + 12) drawCoin(ctx, c.x - camX, c.y - camY, world.time + c.id);
   }
