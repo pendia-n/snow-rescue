@@ -105,7 +105,7 @@ export default function App() {
             <div className="field-actions">
               {hud && mode !== "menu" && mode !== "select" && <span className="timer" aria-label={"Elapsed " + clock(hud.time)}>{clock(hud.time)}</span>}
               {hud && <button className="small" type="button" aria-pressed={hud.muted} onClick={() => worldRef.current?.toggleMute()}>{hud.muted ? "Sound off" : "Sound on"}</button>}
-              {playing && <button className="small" type="button" onClick={visit("pause")}>Pause</button>}
+              {playing && <button className="small" type="button" onClick={visit("pause")} data-l10n="Pause">Pause</button>}
             </div>
           </header>
 
@@ -128,21 +128,21 @@ export default function App() {
                 <p>Cross the ridge, light the lanterns, and reach the traveler waiting at the beacon.</p>
                 <div className="choices">
                   <button className="primary" type="button" disabled={!hud} onClick={begin(0)}>Start climbing <span aria-hidden="true">→</span></button>
-                  <button type="button" disabled={!hud} onClick={visit("openSelect")}>Choose a ridge</button>
+                  <button type="button" disabled={!hud} onClick={visit("openSelect")} data-l10n="Choose a ridge">Choose a ridge</button>
                 </div>
               </Panel>
             )}
 
             {mode === "select" && hud && (
               <Panel variant="ridge-panel">
-                <div className="panel-top"><h2>Choose a ridge</h2><button className="small" type="button" onClick={visit("openMenu")}>Back</button></div>
+                <div className="panel-top"><h2 data-l10n="Choose a ridge">Choose a ridge</h2><button className="small" type="button" onClick={visit("openMenu")} data-l10n="Back">Back</button></div>
                 <ol className="ridges">
                   {RIDGES.map((ridge, index) => (
                     <li key={ridge.name}>
                       <div className="ridge-number" aria-hidden="true">{String(index + 1).padStart(2, "0")}</div>
                       <div className="ridge-info"><strong>{ridge.name}</strong><span>{ridge.blurb}</span><small>Route {hud.seeds[index]}{hud.clears[index] ? " · Rescued" : ""}</small></div>
                       <button className="small ridge-seed" type="button" title={"Generate a new route for " + ridge.name} onClick={() => worldRef.current?.reroll(index)}>New route</button>
-                      <button className="small primary" type="button" aria-label={"Climb " + ridge.name} onClick={begin(index)}>Climb</button>
+                      <button className="small primary" type="button" aria-label={"Climb " + ridge.name} onClick={begin(index)} data-l10n="Climb">Climb</button>
                     </li>
                   ))}
                 </ol>
@@ -151,13 +151,13 @@ export default function App() {
 
             {mode === "pause" && (
               <Panel variant="result-panel"><p className="label">Paused</p><h2>Take a breath.</h2><p>The ridge will wait.</p>
-                <div className="choices"><button className="primary" type="button" onClick={visit("resume")}>Resume climb</button><button type="button" disabled={(hud?.coinBalance ?? 0) < 10} onClick={visit("backToLantern")}>Last lantern · 10 coins</button><button type="button" onClick={visit("retryRidge")}>Restart ridge</button><button type="button" onClick={visit("openSelect")}>Choose a ridge</button></div>
+                <div className="choices"><button className="primary" type="button" onClick={visit("resume")} data-l10n="Resume climb">Resume climb</button><button type="button" disabled={(hud?.coinBalance ?? 0) < 10} onClick={visit("backToLantern")}>Last lantern · 10 coins</button><button type="button" onClick={visit("retryRidge")} data-l10n="Restart ridge">Restart ridge</button><button type="button" onClick={visit("openSelect")} data-l10n="Choose a ridge">Choose a ridge</button></div>
               </Panel>
             )}
 
             {mode === "dead" && (
               <Panel variant="result-panel"><p className="label">Lost your footing</p><h2>The lantern is still lit.</h2><p>Spend 10 coins from this run to return to your last lit lantern, or start the ridge again.</p>
-                <div className="choices"><button className="primary" type="button" disabled={(hud?.coinBalance ?? 0) < 10} onClick={visit("backToLantern")}>Return to lantern · 10 coins</button><button type="button" onClick={visit("retryRidge")}>Restart ridge</button></div>
+                <div className="choices"><button className="primary" type="button" disabled={(hud?.coinBalance ?? 0) < 10} onClick={visit("backToLantern")}>Return to lantern · 10 coins</button><button type="button" onClick={visit("retryRidge")} data-l10n="Restart ridge">Restart ridge</button></div>
               </Panel>
             )}
 
@@ -166,7 +166,7 @@ export default function App() {
                 <Celebration key={hud.ridge} ridge={hud.ridge} />
                 <div><p className="label">Ridge cleared</p><h2>Rescue complete!</h2>
                   <p>{hud.name} · {clock(hud.time)} · {hud.coins}/{hud.coinMax} markers</p>
-                  <div className="choices"><button className="primary" type="button" onClick={visit("nextRidge")}>{hud.ridge === RIDGES.length - 1 ? "Choose a ridge" : "Next ridge"}</button><button type="button" onClick={visit("retryRidge")}>Climb again</button></div>
+                  <div className="choices"><button className="primary" type="button" onClick={visit("nextRidge")}>{hud.ridge === RIDGES.length - 1 ? "Choose a ridge" : "Next ridge"}</button><button type="button" onClick={visit("retryRidge")} data-l10n="Climb again">Climb again</button></div>
                 </div>
               </Panel>
             )}
@@ -181,7 +181,7 @@ export default function App() {
               <p className="dock-tip">{hud?.tip ? "Tap Jump again in the air." : "Reach the orange beacon."}</p>
               <div className="movement">
                 <button type="button" className="drop" aria-label="Hold to drop through platforms" {...touch("down")}>↓</button>
-                <button type="button" className="primary jump" aria-label="Jump" {...touch("jump")}>Jump</button>
+                <button type="button" className="primary jump" aria-label="Jump" {...touch("jump")} data-l10n="Jump">Jump</button>
               </div>
             </div>
           )}
