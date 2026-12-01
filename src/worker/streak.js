@@ -1,7 +1,7 @@
 import {DurableObject} from 'cloudflare:workers';
 import {gameAuth,gameUser} from './auth.js';
 import {World} from '../react-app/game/world.ts';
-const json=Response.json.bind(Response);
+const json=(body,status=200)=>Response.json(body,{status});
 const seed=()=>crypto.getRandomValues(new Uint32Array(1))[0]>>>1;
 export class Streak extends DurableObject{
  async fetch(request){return this.ctx.blockConcurrencyWhile(async()=>{
