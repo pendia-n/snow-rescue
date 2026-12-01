@@ -259,12 +259,36 @@ function drawTreeLine(ctx: CanvasRenderingContext2D, level: Level, camX: number,
   }
 }
 
-function drawSolid(
+type Cliff = Level["solids"][number];
+const cliffImages = new WeakMap<Cliff,HTMLCanvasElement>();
+
+function drawSolid(ctx: CanvasRenderingContext2D, solid: Cliff, camX: number, camY: number, level: Level) {
+  const x=solid.x-camX, y=solid.y-camY;
+  if(x+solid.w < -16 || x > VIEW_W+16 || y > VIEW_H+9)return;
+  if(solid.kind === "oneway" || solid.w>VIEW_W || typeof document==="undefined"){
+    drawCliff(ctx,solid,camX,camY,level);
+    return;
+  }
+  let image=cliffImages.get(solid);
+  if(!image){
+    image=document.createElement("canvas");
+    image.width=Math.ceil(solid.w);
+    image.height=VIEW_H+144;
+    const texture=image.getContext("2d");
+    if(!texture){drawCliff(ctx,solid,camX,camY,level);return;}
+    drawCliff(texture,solid,solid.x,solid.y,level,image.height);
+    cliffImages.set(solid,image);
+  }
+  ctx.drawImage(image,x,y);
+}
+
+function drawCliff(
   ctx: CanvasRenderingContext2D,
   s: { x: number; y: number; w: number; h: number; kind: string },
   camX: number,
   camY: number,
   level: Level,
+  bakeDepth?: number,
 ) {
   const visibleStart = Math.max(s.x, camX - 16);
   const visibleEnd = Math.min(s.x + s.w, camX + VIEW_W + 16);
@@ -274,7 +298,7 @@ function drawSolid(
   const x = visibleStart - camX;
   const width = visibleEnd - visibleStart;
   const oneWay = s.kind === "oneway";
-  const depth = oneWay ? 7 : Math.max(8, VIEW_H - y + 10);
+  const depth = oneWay ? 7 : bakeDepth ?? Math.max(8, VIEW_H - y + 10);
   ctx.fillStyle = palette.rock;
   ctx.fillRect(x, y, width, depth);
   if (!oneWay) {
