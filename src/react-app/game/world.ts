@@ -6,6 +6,7 @@ import { loadSave, writeSave, type Save } from "./storage";
 import {
   PLAYER_H,
   PLAYER_W,
+  RIDGES,
   VIEW_H,
   VIEW_W,
   type Actions,
@@ -65,23 +66,48 @@ export class World {
   private weather=mulberry32(1);
   challenge: {id:string;count:number;seed:number}|null=null;
   replay:number[]=[];
-  resultNote='';
-  private replaying=false;
-  startChallenge(info:{id:string;count:number;seed:number}){
-    this.begin(info.count%5);
-    this.challenge=info;
-    this.save.seeds[info.count%5]=info.seed;
-    this.loadRidge(info.count%5,true);
-    this.replay=[];
-    this.resultNote='';
+  resultNote = "";
+  private replaying = false;
+  private firstRidge = 0;
+  private runRescues = 0;
+  private runRevives = 0;
+  private carriedCoins = 0;
+
+  private collectRidgeCoins() {
+    this.carriedCoins += this.level.coins.filter(coin => coin.taken).length;
+  }
+
+  private resetRun(index: number) {
+    this.firstRidge = index;
+    this.runRescues = 0;
+    this.runRevives = 0;
+    this.carriedCoins = 0;
+    this.spentCoins = 0;
+    this.challenge = null;
+    this.replay = [];
+  }
+
+  startChallenge(info: { id: string; count: number; seed: number }) {
+    if (this.challenge?.id === info.id) {
+      if (info.count <= this.runRescues) return;
+      this.collectRidgeCoins();
+    } else {
+      this.resetRun(0);
+    }
+    this.runRescues = info.count;
+    this.challenge = info.count < 50 ? info : null;
+    this.replay = [];
+    this.sfx.unlock();
+    this.loadRidge(info.count % RIDGES.length, true, info.seed);
+    this.mode = "play";
+    this.pushHud();
   }
   static verifyRidge(seed:number,count:number,inputs:number[]){
     const w=Object.create(World.prototype) as World;
     Object.assign(w,{save:loadSave(),keys:new Set(),touch:{},particles:[],reducedMotion:true,
       sfx:new Sfx(),mode:'play',replaying:true,challenge:null,flash:0,trauma:0});
     w.sfx.setMuted(true);
-    w.save.seeds[count%5]=seed;
-    w.loadRidge(count%5,true);
+    w.loadRidge(count % RIDGES.length, true, seed);
     for(const mask of inputs){
       if(w.mode!=='play')return false;
       const actions={moveX:((mask>>4)-100)/100,moveY:mask&1?1:0,jumpHeld:Boolean(mask&2),jumpPressed:Boolean(mask&4)};
@@ -195,11 +221,11 @@ export class World {
   }
 
   begin(index = this.ridge) {
-    this.challenge=null;
+    this.resetRun(index);
     this.sfx.unlock();
     this.loadRidge(index, true);
     this.mode = "play";
-    this.hudDirty = true;
+    this.pushHud();
   }
 
   openSelect() {
@@ -229,12 +255,14 @@ export class World {
   }
 
   backToLantern() {
-    if ((this.mode !== "dead" && this.mode !== "pause") || this.coinBalance() < RESET_COST) return;
+    if (this.mode !== "dead" || this.runRevives >= 2 || this.coinBalance() < RESET_COST) return;
     const cps = this.level.checkpoints.filter((c) => c.lit);
     const cp = cps[cps.length - 1] ?? this.level.checkpoints[0];
     if (!cp) return;
     this.spentCoins += RESET_COST;
-    this.challenge=null;
+    this.runRevives++;
+    this.challenge = null;
+    this.replay = [];
     this.snowballs = [];
     this.nextBall = this.playTime + 6;
     this.player = this.makePlayer(cp.x, cp.y - PLAYER_H);
@@ -244,14 +272,11 @@ export class World {
     this.clearInput();
     this.mode = "play";
     this.trauma = Math.min(1, this.trauma + 0.3);
-    this.hudDirty = true;
+    this.pushHud();
   }
 
-  retryRidge() {
-    this.challenge=null;
-    this.loadRidge(this.ridge, true);
-    this.mode = "play";
-    this.hudDirty = true;
+  restartRun() {
+    this.begin(this.firstRidge);
   }
 
   reroll(index = this.ridge) {
@@ -275,12 +300,13 @@ export class World {
   }
 
   nextRidge() {
-    if (this.ridge >= 4) {
-      this.mode = "select";
-      this.hudDirty = true;
-      return;
-    }
-    this.begin(this.ridge + 1);
+    if (this.mode !== "clear" || this.challenge) return;
+    this.collectRidgeCoins();
+    this.runRescues++;
+    const seed = crypto.getRandomValues(new Uint32Array(1))[0]!;
+    this.loadRidge((this.ridge + 1) % RIDGES.length, true, seed);
+    this.mode = "play";
+    this.pushHud();
   }
 
   frame(dt: number) {
@@ -310,7 +336,7 @@ export class World {
   }
 
   private coinBalance() {
-    return this.level.coins.filter(coin => coin.taken).length - this.spentCoins;
+    return this.carriedCoins + this.level.coins.filter(coin => coin.taken).length - this.spentCoins;
   }
 
   snapshot(): Hud {
@@ -325,6 +351,8 @@ export class World {
       seed: this.level.seed,
       coins,
       coinBalance: this.coinBalance(),
+      runRescues: this.runRescues,
+      revivesLeft: 2 - this.runRevives,
       wind: this.wind,
       snowballNear: this.snowballs.some(ball => Math.abs(ball.x - this.player.x) < 145 && Math.abs(ball.y - this.player.y) < 55),
       coinMax: this.level.coins.length,
@@ -342,12 +370,10 @@ export class World {
     };
   }
 
-  private loadRidge(index: number, resetPlayer: boolean) {
+  private loadRidge(index: number, resetPlayer: boolean, seed = this.save.seeds[index] ?? 184221) {
     this.ridge = index;
-    const seed = this.save.seeds[index] ?? 184221;
     this.level = generateLevel(index, seed);
     this.playTime = 0;
-    this.spentCoins = 0;
     this.wind = 0;
     this.weather=mulberry32(seed ^ 0x3e17);
     this.nextStorm = 7 + this.weather() * 6;

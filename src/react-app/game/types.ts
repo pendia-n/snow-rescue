@@ -111,6 +111,8 @@ export type Hud = {
   seed: number;
   coins: number;
   coinBalance: number;
+  runRescues: number;
+  revivesLeft: number;
   wind: number;
   snowballNear: boolean;
   coinMax: number;

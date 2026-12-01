@@ -77,13 +77,13 @@ export default function App() {
       if(response.status===401){location.href='/auth/start';return}
       if(!response.ok)throw Error('Ridge could not be verified. Try again.');
       const info=await response.json();
-      if(info.count===50){world.challenge=null;setNotice('50 rescues · 5 Balagan tokens earned')}
-      else {world.startChallenge(info);setNotice(info.count+' of 50 rescues')}
+      world.startChallenge(info);
+      setNotice(info.count === 50 ? '50 rescues · 5 Balagan tokens earned' : '');
     }catch(error){setNotice((error as Error).message)}finally{setChecking(false)}
   }
   const mode = hud?.mode ?? "menu";
   const playing = mode === "play";
-  const visit = (method: "openMenu" | "openSelect" | "resume" | "pause" | "backToLantern" | "retryRidge" | "nextRidge") => () => worldRef.current?.[method]();
+  const visit = (method: "openMenu" | "openSelect" | "resume" | "pause" | "backToLantern" | "restartRun" | "nextRidge") => () => worldRef.current?.[method]();
   const begin = (index: number) => () => worldRef.current?.begin(index);
   const touch = (key: "left" | "right" | "jump" | "down") => {
     const release = () => worldRef.current?.setTouch({ [key]: false });
@@ -114,7 +114,7 @@ export default function App() {
         <section className="field" aria-label="Snow Rescue game">
           <header className="field-head">
             <div>
-              <span className="label">{playing || mode === "pause" || mode === "clear" || mode === "dead" ? "Ridge " + ((hud?.ridge ?? 0) + 1) + " / " + RIDGES.length : "Alpine rescue game"}</span>
+              <span className="label">{playing || mode === "pause" || mode === "clear" || mode === "dead" ? "Ridge " + ((hud?.runRescues ?? 0) + 1) : "Alpine rescue game"}</span>
               <strong>{playing || mode === "pause" || mode === "clear" || mode === "dead" ? hud?.name : "The trailhead"}</strong>
             </div>
             <div className="field-actions">
@@ -130,6 +130,7 @@ export default function App() {
               {playing && <div className="scene-hud">
                 <span>◆ {hud?.coinBalance} coins</span>
                 <span>♨ {hud?.lit} / {hud?.lanterns} lanterns</span>
+                {worldRef.current?.challenge && <span>{hud?.runRescues} / 50 clean rescues</span>}
                 {hud?.snowballNear && <span>Snowball · Jump</span>}
                 {hud && Math.abs(hud.wind) > .2 && <span>Gust {hud.wind > 0 ? "→" : "←"}</span>}
               </div>}
@@ -138,12 +139,13 @@ export default function App() {
             {unavailable && <Panel variant="menu-panel"><h1>Snow Rescue</h1><p>This browser couldn’t start the game. Try reloading or opening the page in another browser.</p></Panel>}
             {mode === "menu" && !unavailable && (
               <Panel variant="menu-panel">
-                <button type="button" disabled={checking} onClick={()=>challenge()}>50-rescue challenge · earn 5 tokens</button><p className="label">Five ridges · Free solo play</p>
+                <p className="label">Endless ridges · Free solo play</p>
                 <h1>Snow <br />Rescue</h1>
                 <p>Cross the ridge, light the lanterns, and reach the traveler waiting at the beacon.</p>
                 <div className="choices">
                   <button className="primary" type="button" disabled={!hud} onClick={begin(0)}>Start climbing <span aria-hidden="true">→</span></button>
                   <button type="button" disabled={!hud} onClick={visit("openSelect")} data-l10n="Choose a ridge">Choose a ridge</button>
+                  <button type="button" disabled={checking || !hud} onClick={() => challenge()}>50-rescue challenge · earn 5 tokens</button>
                 </div>
               </Panel>
             )}
@@ -166,13 +168,25 @@ export default function App() {
 
             {mode === "pause" && (
               <Panel variant="result-panel"><p className="label">Paused</p><h2>Take a breath.</h2><p>The ridge will wait.</p>
-                <div className="choices"><button className="primary" type="button" onClick={visit("resume")} data-l10n="Resume climb">Resume climb</button><button type="button" disabled={(hud?.coinBalance ?? 0) < 10} onClick={visit("backToLantern")}>Last lantern · 10 coins</button><button type="button" onClick={visit("retryRidge")} data-l10n="Restart ridge">Restart ridge</button><button type="button" onClick={visit("openSelect")} data-l10n="Choose a ridge">Choose a ridge</button></div>
+                <div className="choices">
+                  <button className="primary" type="button" onClick={visit("resume")} data-l10n="Resume climb">Resume climb</button>
+                  <button type="button" onClick={visit("restartRun")}>Restart run</button>
+                  <button type="button" onClick={visit("openSelect")} data-l10n="Choose a ridge">Choose a ridge</button>
+                </div>
               </Panel>
             )}
 
             {mode === "dead" && (
-              <Panel variant="result-panel"><p className="label">Lost your footing</p><h2>The lantern is still lit.</h2><p>Spend 10 coins from this run to return to your last lit lantern, or start the ridge again.</p>
-                <div className="choices"><button className="primary" type="button" disabled={(hud?.coinBalance ?? 0) < 10} onClick={visit("backToLantern")}>Return to lantern · 10 coins</button><button type="button" onClick={visit("retryRidge")} data-l10n="Restart ridge">Restart ridge</button></div>
+              <Panel variant="result-panel">
+                <p className="label">Lost your footing</p>
+                <h2>{hud && hud.revivesLeft > 0 && hud.coinBalance >= 10 ? "The lantern is still lit." : "Your run is over."}</h2>
+                <p>{hud?.runRescues} rescued · {hud?.coinBalance} coins · {hud?.revivesLeft} revives left</p>
+                {worldRef.current?.challenge && <p>Returning to a lantern ends eligibility for the 50-rescue reward in this run.</p>}
+                <div className="choices">
+                  {hud && hud.revivesLeft > 0 && hud.coinBalance >= 10 && <button className="primary" type="button" onClick={visit("backToLantern")}>Return to lantern · 10 coins</button>}
+                  <button type="button" onClick={visit("restartRun")}>Start a new run</button>
+                  <button type="button" onClick={visit("openMenu")} data-l10n="Back">Back</button>
+                </div>
               </Panel>
             )}
 
@@ -181,7 +195,10 @@ export default function App() {
                 <Celebration key={hud.ridge} ridge={hud.ridge} />
                 <div><p className="label">Ridge cleared</p><h2>Rescue complete!</h2>
                   <p>{hud.name} · {clock(hud.time)} · {hud.coins}/{hud.coinMax} markers</p>
-                  <div className="choices"><button className="primary" type="button" disabled={checking} onClick={worldRef.current?.challenge?()=>challenge(true):visit("nextRidge")}>{worldRef.current?.challenge?"Verify rescue":hud.ridge === RIDGES.length - 1 ? "Choose a ridge" : "Next ridge"}</button><button type="button" onClick={visit("retryRidge")} data-l10n="Climb again">Climb again</button></div>
+                  <div className="choices">
+                    <button className="primary" type="button" disabled={checking} onClick={worldRef.current?.challenge ? () => challenge(true) : visit("nextRidge")}>Next ridge</button>
+                    <button type="button" onClick={visit("openMenu")} data-l10n="Back">Back</button>
+                  </div>
                 </div>
               </Panel>
             )}
@@ -203,7 +220,7 @@ export default function App() {
         </section>
 
         <aside className="guide" aria-label="How to play">
-          <div><strong>Read the ridge</strong><p>Double jump across gaps. Lanterns save your spot. Orange ice and falling icicles can end a climb.</p></div>
+          <div><strong>Read the ridge</strong><p>Double jump across gaps and watch for ice, snowballs, and gusts. A lantern revive costs 10 coins. You get two per run.</p></div>
           <div className="input-guide"><strong>Keyboard or touch</strong><p><kbd>←</kbd> <kbd>→</kbd> move <kbd>Space</kbd> jump <kbd>↓</kbd> + jump drops through thin shelves.</p></div>
         </aside>
       </main>
