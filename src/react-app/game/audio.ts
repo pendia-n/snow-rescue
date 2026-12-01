@@ -50,8 +50,7 @@ export class Sfx {
   }
 
   flag() {
-    const ctx = this.ensure();
-    if (this.muted || !ctx) return;
+    if (this.muted) return;
     [523, 659, 784, 1046].forEach((f, i) => {
       this.tone(f, f, 0.14, "triangle", 0.05, i * 0.09);
     });
