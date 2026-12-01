@@ -1,7 +1,7 @@
 import { Sfx } from "./audio";
 import { drawWorld } from "./draw";
 import { generateLevel } from "./generate";
-import { approach, clamp } from "./rng";
+import { approach, clamp, mulberry32 } from "./rng";
 import { loadSave, writeSave, type Save } from "./storage";
 import {
   PLAYER_H,
@@ -62,6 +62,33 @@ export class World {
   particles: Particle[] = [];
   snowballs: Snowball[] = [];
   wind = 0;
+  private weather=mulberry32(1);
+  challenge: {id:string;count:number;seed:number}|null=null;
+  replay:number[]=[];
+  resultNote='';
+  private replaying=false;
+  startChallenge(info:{id:string;count:number;seed:number}){
+    this.begin(info.count%5);
+    this.challenge=info;
+    this.save.seeds[info.count%5]=info.seed;
+    this.loadRidge(info.count%5,true);
+    this.replay=[];
+    this.resultNote='';
+  }
+  static verifyRidge(seed:number,count:number,inputs:number[]){
+    const w=Object.create(World.prototype) as World;
+    Object.assign(w,{save:loadSave(),keys:new Set(),touch:{},particles:[],reducedMotion:true,
+      sfx:new Sfx(),mode:'play',replaying:true,challenge:null,flash:0,trauma:0});
+    w.sfx.setMuted(true);
+    w.save.seeds[count%5]=seed;
+    w.loadRidge(count%5,true);
+    for(const mask of inputs){
+      if(w.mode!=='play')return false;
+      const actions={moveX:((mask>>4)-100)/100,moveY:mask&1?1:0,jumpHeld:Boolean(mask&2),jumpPressed:Boolean(mask&4)};
+      w.simulate(STEP,actions);
+    }
+    return w.mode==='clear';
+  }
   private spentCoins = 0;
   private nextStorm = 9;
   private stormEnds = 0;
@@ -168,6 +195,7 @@ export class World {
   }
 
   begin(index = this.ridge) {
+    this.challenge=null;
     this.sfx.unlock();
     this.loadRidge(index, true);
     this.mode = "play";
@@ -175,12 +203,14 @@ export class World {
   }
 
   openSelect() {
+    this.challenge=null;
     this.sfx.unlock();
     this.mode = "select";
     this.hudDirty = true;
   }
 
   openMenu() {
+    this.challenge=null;
     this.mode = "menu";
     this.hudDirty = true;
   }
@@ -204,6 +234,7 @@ export class World {
     const cp = cps[cps.length - 1] ?? this.level.checkpoints[0];
     if (!cp) return;
     this.spentCoins += RESET_COST;
+    this.challenge=null;
     this.snowballs = [];
     this.nextBall = this.playTime + 6;
     this.player = this.makePlayer(cp.x, cp.y - PLAYER_H);
@@ -217,12 +248,14 @@ export class World {
   }
 
   retryRidge() {
+    this.challenge=null;
     this.loadRidge(this.ridge, true);
     this.mode = "play";
     this.hudDirty = true;
   }
 
   reroll(index = this.ridge) {
+    this.challenge=null;
     this.sfx.unlock();
     const seed = (Math.floor(Math.random() * 800000) + 100000) ^ (Date.now() & 0xffff);
     this.save.seeds[index] = seed;
@@ -316,10 +349,11 @@ export class World {
     this.playTime = 0;
     this.spentCoins = 0;
     this.wind = 0;
-    this.nextStorm = 7 + Math.random() * 6;
+    this.weather=mulberry32(seed ^ 0x3e17);
+    this.nextStorm = 7 + this.weather() * 6;
     this.stormEnds = 0;
     this.gust = 0;
-    this.nextBall = 10 + Math.random() * 6;
+    this.nextBall = 10 + this.weather() * 6;
     this.snowballs = [];
     this.time = 0;
     if (resetPlayer) {
@@ -432,8 +466,13 @@ export class World {
     return { moveX, moveY, jumpHeld, jumpPressed };
   }
 
-  private simulate(dt: number) {
-    const actions = this.actions();
+  private simulate(dt: number,actions=this.actions()) {
+    if(this.challenge){
+      actions.moveX=Math.round(actions.moveX*100)/100;
+      const mask=((Math.round(actions.moveX*100)+100)<<4)|(actions.moveY>0?1:0)|(actions.jumpHeld?2:0)|(actions.jumpPressed?4:0);
+      if(this.replay.length<36000)this.replay.push(mask);
+      else {this.challenge=null;this.resultNote='Timed ridge expired';}
+    }
     this.playTime += dt;
     const p = this.player;
     p.drop = Math.max(0, p.drop - dt);
@@ -542,21 +581,21 @@ export class World {
 
   private stepWeather(dt: number) {
     if (this.playTime >= this.nextStorm) {
-      this.gust = (Math.random() < .5 ? -1 : 1) * (.65 + Math.random() * .35);
-      this.stormEnds = this.playTime + 2.1 + Math.random() * 2.5;
-      this.nextStorm = this.stormEnds + 7 + Math.random() * 9;
+      this.gust = (this.weather() < .5 ? -1 : 1) * (.65 + this.weather() * .35);
+      this.stormEnds = this.playTime + 2.1 + this.weather() * 2.5;
+      this.nextStorm = this.stormEnds + 7 + this.weather() * 9;
     }
     const gust = this.playTime < this.stormEnds ? this.gust : 0;
     this.wind = approach(this.wind, gust, dt * 1.8);
 
     const p = this.player;
     if (this.playTime >= this.nextBall) {
-      this.nextBall = this.playTime + 8 + Math.random() * 9;
-      const direction = Math.random() < .78 ? 1 : -1;
-      const x = p.x + direction * (165 + Math.random() * 45);
+      this.nextBall = this.playTime + 8 + this.weather() * 9;
+      const direction = this.weather() < .78 ? 1 : -1;
+      const x = p.x + direction * (165 + this.weather() * 45);
       const platforms = this.level.solids.filter(s => x > s.x + 10 && x < s.x + s.w - 10 && Math.abs(s.y - (p.y + p.h)) < 74);
       const surface = platforms.sort((a, b) => Math.abs(a.y - p.y - p.h) - Math.abs(b.y - p.y - p.h))[0];
-      if (surface) this.snowballs.push({ x, y: surface.y - 11, vx: -direction * (78 + Math.random() * 40), vy: 0, radius: 11, age: 0 });
+      if (surface) this.snowballs.push({ x, y: surface.y - 11, vx: -direction * (78 + this.weather() * 40), vy: 0, radius: 11, age: 0 });
       else this.nextBall = this.playTime + 2;
     }
     for (const ball of this.snowballs) {
@@ -756,7 +795,7 @@ export class World {
     this.save.clears[this.ridge] = true;
     const got = this.level.coins.filter((c) => c.taken).length;
     if (got > (this.save.best[this.ridge] ?? 0)) this.save.best[this.ridge] = got;
-    writeSave(this.save);
+    if(!this.replaying)writeSave(this.save);
     this.hudDirty = true;
   }
 

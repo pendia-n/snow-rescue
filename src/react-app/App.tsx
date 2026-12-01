@@ -66,6 +66,21 @@ export default function App() {
     };
   }, []);
 
+  const [notice,setNotice]=useState('');
+  const [checking,setChecking]=useState(false);
+  async function challenge(advance=false){
+    const world=worldRef.current;if(!world||checking)return;
+    setChecking(true);
+    try{
+      const response=await fetch('/api/streak/'+(advance?'clear':'start'),{method:'POST',
+        body:JSON.stringify(advance?{...world.challenge,inputs:world.replay}:{})});
+      if(response.status===401){location.href='/auth/start';return}
+      if(!response.ok)throw Error('Ridge could not be verified. Try again.');
+      const info=await response.json();
+      if(info.count===50){world.challenge=null;setNotice('50 rescues · 5 Balagan tokens earned')}
+      else {world.startChallenge(info);setNotice(info.count+' of 50 rescues')}
+    }catch(error){setNotice((error as Error).message)}finally{setChecking(false)}
+  }
   const mode = hud?.mode ?? "menu";
   const playing = mode === "play";
   const visit = (method: "openMenu" | "openSelect" | "resume" | "pause" | "backToLantern" | "retryRidge" | "nextRidge") => () => worldRef.current?.[method]();
@@ -111,7 +126,7 @@ export default function App() {
 
           <div className="view">
             <div className="scene">
-              <canvas ref={canvasRef} aria-label="Snowy platforms, climber, lanterns and rescue beacon" />
+              <div role="status">{notice}</div><canvas ref={canvasRef} aria-label="Snowy platforms, climber, lanterns and rescue beacon" />
               {playing && <div className="scene-hud">
                 <span>◆ {hud?.coinBalance} coins</span>
                 <span>♨ {hud?.lit} / {hud?.lanterns} lanterns</span>
@@ -123,7 +138,7 @@ export default function App() {
             {unavailable && <Panel variant="menu-panel"><h1>Snow Rescue</h1><p>This browser couldn’t start the game. Try reloading or opening the page in another browser.</p></Panel>}
             {mode === "menu" && !unavailable && (
               <Panel variant="menu-panel">
-                <p className="label">Five ridges · Free solo play</p>
+                <button type="button" disabled={checking} onClick={()=>challenge()}>50-rescue challenge · earn 5 tokens</button><p className="label">Five ridges · Free solo play</p>
                 <h1>Snow <br />Rescue</h1>
                 <p>Cross the ridge, light the lanterns, and reach the traveler waiting at the beacon.</p>
                 <div className="choices">
@@ -166,7 +181,7 @@ export default function App() {
                 <Celebration key={hud.ridge} ridge={hud.ridge} />
                 <div><p className="label">Ridge cleared</p><h2>Rescue complete!</h2>
                   <p>{hud.name} · {clock(hud.time)} · {hud.coins}/{hud.coinMax} markers</p>
-                  <div className="choices"><button className="primary" type="button" onClick={visit("nextRidge")}>{hud.ridge === RIDGES.length - 1 ? "Choose a ridge" : "Next ridge"}</button><button type="button" onClick={visit("retryRidge")} data-l10n="Climb again">Climb again</button></div>
+                  <div className="choices"><button className="primary" type="button" disabled={checking} onClick={worldRef.current?.challenge?()=>challenge(true):visit("nextRidge")}>{worldRef.current?.challenge?"Verify rescue":hud.ridge === RIDGES.length - 1 ? "Choose a ridge" : "Next ridge"}</button><button type="button" onClick={visit("retryRidge")} data-l10n="Climb again">Climb again</button></div>
                 </div>
               </Panel>
             )}
