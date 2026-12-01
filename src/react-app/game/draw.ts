@@ -282,18 +282,38 @@ function drawSolid(
     ctx.beginPath();
     ctx.rect(x, y, width, depth);
     ctx.clip();
-    for (let i = Math.max(s.x, Math.floor(visibleStart / 20) * 20); i < visibleEnd; i += 20) {
-      const start = i - camX;
-      const noise = level.noise(i / 8, s.y / 12);
-      const shade = 12 + noise * 48;
-      ctx.fillStyle = palette.shadow;
-      ctx.globalAlpha = 0.53 + noise * 0.35;
+    const stone = ctx.createLinearGradient(0,y,0,y+depth);
+    stone.addColorStop(0,palette.rock);
+    stone.addColorStop(1,palette.shadow);
+    ctx.fillStyle=stone;
+    ctx.fillRect(x,y,width,depth);
+    for(let i=Math.floor((visibleStart-23)/24)*24;i<visibleEnd;i+=24){
+      for(let j=0;j<depth;j+=21){
+        const n=level.noise(i*.041,(s.y+j)*.066);
+        const left=i-camX+(n-.5)*12+(j%42===0?0:10);
+        const top=y+j-4;
+        const span=19+n*18;
+        ctx.fillStyle=n>.48?palette.shadow:palette.snow;
+        ctx.globalAlpha=n>.48?.44+n*.3:.07+n*.16;
+        ctx.beginPath();
+        ctx.moveTo(left,top+8+n*7);
+        ctx.lineTo(left+span*.43,top+1);
+        ctx.lineTo(left+span,top+4+n*12);
+        ctx.lineTo(left+span*.69,top+23+n*8);
+        ctx.lineTo(left+span*.16,top+22);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha=1;
+    ctx.fillStyle=palette.snow;
+    for(let i=Math.floor(visibleStart/9)*9;i<visibleEnd;i+=9){
+      const start=i-camX;
+      const amount=3+Math.max(0,level.noise(i*.13,s.y*.12))*7;
       ctx.beginPath();
-      ctx.moveTo(start + 3, y + 10);
-      ctx.lineTo(start + 9, y + shade);
-      ctx.lineTo(start + 6, y + depth);
-      ctx.lineTo(start + 26, y + depth);
-      ctx.lineTo(start + 14, y + shade * 0.72);
+      ctx.moveTo(start-2,y+2);
+      ctx.lineTo(start+10,y+3);
+      ctx.lineTo(start+5,y+amount);
       ctx.closePath();
       ctx.fill();
     }
@@ -460,17 +480,28 @@ function drawLantern(
   ctx.translate(Math.round(p.x), Math.round(p.y));
   ctx.scale(p.scale, p.scale);
   ctx.globalAlpha = p.alpha;
-  ctx.fillStyle = mix("#3a342e", FOG, p.d);
-  ctx.fillRect(-2, -2, 4, 18);
-  ctx.fillStyle = lit ? mix("#e4a15a", FOG, p.d * 0.4) : mix("#5c564c", FOG, p.d);
-  ctx.fillRect(-4, -12, 8, 8);
-  if (lit && p.lod === 1) {
-    ctx.globalAlpha = 0.28 + Math.sin(time * 5) * 0.06;
-    ctx.fillStyle = "#e4a15a";
-    ctx.beginPath();
-    ctx.arc(0, -8, 10, 0, Math.PI * 2);
-    ctx.fill();
+  if(lit){
+    const glow=ctx.createRadialGradient(0,-7,1,0,-7,24);
+    glow.addColorStop(0,"#ffd989bf");
+    glow.addColorStop(.4,"#ffaf5d58");
+    glow.addColorStop(1,"#ffaf5d00");
+    ctx.globalAlpha=p.alpha*(.86+.13*Math.cos(time*4));
+    ctx.fillStyle=glow;
+    ctx.fillRect(-24,-31,48,48);
   }
+  ctx.globalAlpha=p.alpha;
+  ctx.fillStyle=mix("#543d32",FOG,p.d);
+  ctx.fillRect(-1.5,-1,3,17);
+  ctx.beginPath();
+  ctx.moveTo(-7,-12);ctx.lineTo(0,-18);ctx.lineTo(7,-12);
+  ctx.closePath();ctx.fill();
+  ctx.fillRect(-5,-12,10,12);
+  ctx.fillStyle=lit?"#ffc766":mix("#6d6960",FOG,p.d);
+  ctx.fillRect(-3.5,-11,7,9);
+  if(lit){ctx.fillStyle="#fff0b0";ctx.fillRect(-1.5,-10,2.4,7);}
+  ctx.fillStyle=mix("#674d39",FOG,p.d);
+  ctx.fillRect(-6,-2,12,2);
+  ctx.fillRect(-.65,-11,1.3,9);
   ctx.restore();
 }
 
