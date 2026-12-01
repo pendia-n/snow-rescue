@@ -74,7 +74,11 @@ export function drawWorld(world: World) {
     ctx.save();
     ctx.translate(ball.x - camX, ball.y - camY);
     ctx.rotate(ball.age * ball.vx / ball.radius);
-    ctx.fillStyle = "#f2f2e9";
+    const snow = ctx.createRadialGradient(-4,-5,1,1,2,ball.radius+3);
+    snow.addColorStop(0,"#ffffff");
+    snow.addColorStop(.56,"#dbeef2");
+    snow.addColorStop(1,"#6890ac");
+    ctx.fillStyle = snow;
     ctx.strokeStyle = "#91b3cb";
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -87,13 +91,15 @@ export function drawWorld(world: World) {
     ctx.restore();
   }
   if (Math.abs(world.wind) > .18 && !world.reducedMotion) {
-    ctx.strokeStyle = "#f5f5ff88";
-    for (let i=0; i<12; i++) {
+    const strength=Math.min(1,Math.abs(world.wind));
+    for (let i=0; i<28; i++) {
+      ctx.strokeStyle=i%4===0 ? `rgba(236,250,255,${.23+strength*.32})` : `rgba(236,250,255,${.08+strength*.22})`;
+      ctx.lineWidth=i%4===0?1.5:.7;
       const x = ((i * 79 + world.playTime * world.wind * 90) % (VIEW_W + 32) + (VIEW_W + 32)) % (VIEW_W + 32) - 16;
       const y = (i * 83) % VIEW_H;
       ctx.beginPath();
       ctx.moveTo(x, y);
-      ctx.lineTo(x + world.wind * 20, y + 2);
+      ctx.quadraticCurveTo(x + world.wind * 19, y - 2, x + world.wind * (23 + i%5*7), y + 2);
       ctx.stroke();
     }
   }
@@ -162,6 +168,12 @@ function drawSky(ctx: CanvasRenderingContext2D, level: Level, camX: number) {
 
   const lightX = VIEW_W * 0.76 - (camX * 0.021) % 52;
   const lightY = level.index === 4 ? 81 : 48;
+  const halo=ctx.createRadialGradient(lightX,lightY,8,lightX,lightY,91);
+  halo.addColorStop(0,palette.light+'90');
+  halo.addColorStop(.35,palette.light+'4d');
+  halo.addColorStop(1,palette.light+'00');
+  ctx.fillStyle=halo;
+  ctx.fillRect(lightX-92,lightY-92,184,184);
   ctx.fillStyle = palette.light;
   ctx.globalAlpha = 0.11;
   ctx.beginPath();

@@ -25,7 +25,7 @@ export function generateLevel(index: number, seed: number): Level {
   const noise = makeNoise2D(rng);
   const gapMin = 2 + (index >= 3 ? 1 : 0);
   const gapMax = Math.min(6, 3 + index);
-  const spikeChance = 0.06 + index * 0.08;
+  const spikeChance = 0.08 + index * 0.095;
   const moverChance = 0.32 + index * 0.1;
 
   const solids: Solid[] = [];
@@ -155,6 +155,27 @@ export function generateLevel(index: number, seed: number): Level {
       y += ri(rng, -2, 2) * TILE;
       y = Math.max(132, Math.min(340, y));
       sinceLantern += gap;
+    } else if (roll > 0.80 && cursor > 380) {
+      // A three-ledge crest or dip changes the rhythm without requiring a moving platform.
+      justGap = false;
+      const direction = rng() < .55 ? -1 : 1;
+      const base = y;
+      const offsets = [0, direction * TILE, direction * TILE * 2, direction * TILE];
+      for (let ledge = 0; ledge < offsets.length; ledge++) {
+        const surface = Math.max(132, Math.min(340, base + offsets[ledge]!));
+        const width = TILE * ri(rng, 2, 4);
+        addColumn(cursor, surface, width);
+        if (ledge === 2) {
+          sprinkleCoins(cursor, surface, width);
+          if (index >= 2 && rng() < .35 + index * .09) {
+            const hang = surface - 105;
+            icicles.push({ x: cursor + width * .55, y0: hang, y: hang, vy: 0, state: "hang" });
+          }
+        }
+        cursor += width;
+        sinceLantern += width;
+        y = surface;
+      }
     } else if (roll < 0.46) {
       justGap = false;
       const steps = ri(rng, 3, 5);
