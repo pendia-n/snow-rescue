@@ -1,6 +1,8 @@
 # Snow Rescue
 
-Snow Rescue is a free solo platformer. Follow lit checkpoints across five seeded ridges and reach the beacon to rescue the stranded hiker. You can generate a new route at any time. Ridge clears, found markers and the sound preference are saved on the current browser.
+Snow Rescue is a free solo platformer. Follow lit checkpoints across endless procedurally generated ridges and reach each beacon to rescue the stranded hiker. Five ridge themes cycle through new seeded routes. You can generate a new route at any time. Ridge clears, found markers and the sound preference are saved on the current browser.
+
+Start the 50-rescue challenge to earn 5 Balagan tokens after 50 consecutive rescues in one run. Returning to a lantern ends that run's reward eligibility.
 
 The climbing and generation engine are adapted from the Cairn Ascent prototype in `../game-demo/recklessnow/grok-workspace`. The game runs locally in the browser and does not use Balagan credits or a database.
 
