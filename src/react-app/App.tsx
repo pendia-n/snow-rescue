@@ -68,6 +68,8 @@ export default function App() {
 
   const [notice,setNotice]=useState('');
   const [checking,setChecking]=useState(false);
+  const submittedClear=useRef<string|null>(null);
+  const [clearedInfo,setClearedInfo]=useState<{id:string;count:number;seed:number}|null>(null);
   async function buyContinuation(){
     if(checking)return;
     setChecking(true);
@@ -84,12 +86,26 @@ export default function App() {
       if(response.status===401){location.href='/auth/start';return}
       if(!response.ok)throw Error('Ridge could not be verified. Try again.');
       const info=await response.json();
-      world.startChallenge(info);
+      if(advance){setClearedInfo(info);}else{setClearedInfo(null);world.startChallenge(info);}
       setNotice(advance && info.count % 10 === 0 ? '10 more verified rescues · 2 Balagan tokens earned' : '');
     }catch(error){setNotice((error as Error).message)}finally{setChecking(false)}
   }
   const mode = hud?.mode ?? "menu";
   const playing = mode === "play";
+  useEffect(()=>{
+    const world=worldRef.current;
+    if(mode!=='clear'||!world?.challenge||checking)return;
+    const key=world.challenge.id+':'+world.challenge.count;
+    if(submittedClear.current===key)return;
+    submittedClear.current=key;
+    void challenge(true);
+  },[mode,checking]);
+  function nextVerified(){
+    if(!clearedInfo)return;
+    worldRef.current?.startChallenge(clearedInfo);
+    setClearedInfo(null);
+  }
+
   const visit = (method: "openMenu" | "openSelect" | "resume" | "pause" | "backToLantern" | "restartRun" | "nextRidge") => () => worldRef.current?.[method]();
   const begin = (index: number) => () => worldRef.current?.begin(index);
   const touch = (key: "left" | "right" | "jump" | "down") => {
@@ -133,7 +149,7 @@ export default function App() {
 
           <div className="view">
             <div className="scene">
-              <div role="status">{notice}</div><canvas ref={canvasRef} aria-label="Snowy platforms, climber, lanterns and rescue beacon" />
+              <div role="status" style={{position:"relative",zIndex:5,background:notice?"#172a38":undefined,padding:notice?"10px":0}}>{notice}</div><canvas ref={canvasRef} aria-label="Snowy platforms, climber, lanterns and rescue beacon" />
               {playing && <div className="scene-hud">
                 <span>◆ {hud?.coinBalance} coins</span>
                 <span>♨ {hud?.lit} / {hud?.lanterns} lanterns</span>
@@ -150,8 +166,8 @@ export default function App() {
                 <h1>Snow <br />Rescue</h1>
                 <p>Cross the ridge, light the lanterns, and reach the traveler waiting at the beacon.</p>
                 <div className="choices">
-                  <button className="primary" type="button" disabled={!hud} onClick={begin(0)}>Start climbing <span aria-hidden="true">→</span></button>
-                  <button type="button" disabled={checking || !hud} onClick={() => challenge()}>Verified rescue challenge · earn 2 tokens per 10 clears</button>
+                  <button className="primary" type="button" disabled={!hud} onClick={() => challenge()}>Start climbing <span aria-hidden="true">→</span></button>
+                  <button type="button" disabled={checking || !hud} onClick={begin(0)}>Practice without rewards</button>
                 </div>
               </Panel>
             )}
@@ -203,7 +219,7 @@ export default function App() {
                   <p>{hud.name} · {clock(hud.time)} · {hud.coins}/{hud.coinMax} markers</p>
                   <div className="choices">
                     {hud.canSkip && <button type="button" onClick={()=>worldRef.current?.nextRidge(true)}>Use airplane · skip next ridge</button>}
-                    <button className="primary" type="button" disabled={checking} onClick={worldRef.current?.challenge ? () => challenge(true) : visit("nextRidge")}>Next ridge</button>
+                    <button className="primary" type="button" disabled={checking} onClick={worldRef.current?.challenge ? (clearedInfo ? nextVerified : () => challenge(true)) : visit("nextRidge")}>Next ridge</button>
                     <button type="button" onClick={visit("openMenu")} data-l10n="Back">Back</button>
                   </div>
                 </div>

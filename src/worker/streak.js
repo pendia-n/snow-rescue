@@ -30,7 +30,7 @@ export default {async fetch(req,env){
  if(!['/api/streak/start','/api/streak/clear','/api/continue'].includes(path))return env.ASSETS.fetch(req);
  if(req.method!=='POST'||req.headers.get('Origin')!==new URL(req.url).origin)return json({},403);
  const user=await gameUser(req,env,'snow-rescue');if(!user)return json({},401);
- if(Number(req.headers.get('Content-Length')||Infinity)>200000)return json({},413);
+ if(Number(req.headers.get('Content-Length')||0)>200000)return json({},413);
  if(path==='/api/continue'){
   const {id}=await req.json();
   if(typeof id!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id))return json({error:'Invalid continuation.'},400);
