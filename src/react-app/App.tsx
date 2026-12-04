@@ -192,7 +192,7 @@ export default function App() {
               <Panel variant="result-panel"><p className="label">Paused</p><h2>Take a breath.</h2><p>The ridge will wait.</p>
                 <div className="choices">
                   <button className="primary" type="button" onClick={visit("resume")} data-l10n="Resume climb">Resume climb</button>
-                  <button type="button" onClick={visit("restartRun")}>Restart run</button>
+                  <button type="button" onClick={() => worldRef.current?.challenge ? void challenge() : worldRef.current?.restartRun()}>Restart run</button>
                 </div>
               </Panel>
             )}
@@ -206,7 +206,7 @@ export default function App() {
                 <div className="choices">
                   {hud?.canContinue && <button type="button" disabled={checking} onClick={buyContinuation}>Continue · 3 Balagan tokens</button>}
                   {hud && hud.revivesLeft > 0 && hud.coinBalance >= (worldRef.current?.reviveCost ?? 10) && <button className="primary" type="button" onClick={visit("backToLantern")}>Return to lantern · {worldRef.current?.reviveCost ?? 10} coins</button>}
-                  <button type="button" onClick={visit("restartRun")}>Start a new run</button>
+                  <button type="button" onClick={() => worldRef.current?.challenge ? void challenge() : worldRef.current?.restartRun()}>Start a new run</button>
                   <button type="button" onClick={visit("openMenu")} data-l10n="Back">Back</button>
                 </div>
               </Panel>
