@@ -62,6 +62,20 @@ export function drawWorld(world: World) {
   const camX = world.camX;
   const camY = world.camY;
 
+  for(const ad of world.ads){
+    const x=ad.x-camX;
+    if(x < -65 || x > VIEW_W || (ad.expires && Date.now() >= ad.expires))continue;
+    const width=61,height=Math.min(48,width*ad.image.height/ad.image.width);
+    ctx.save();ctx.imageSmoothingEnabled=true;
+    ctx.fillStyle='#594534';ctx.fillRect(x-2,VIEW_H*.31-2,width+4,height+4);
+    ctx.drawImage(ad.image,x,VIEW_H*.31,width,height);ctx.restore();
+  }
+  if(world.airplane){
+    const {x,y}=world.airplane;
+    ctx.fillStyle='#ffe5a0';ctx.beginPath();
+    ctx.moveTo(x-camX,y-camY+8);ctx.lineTo(x-camX+20,y-camY);
+    ctx.lineTo(x-camX+12,y-camY+16);ctx.lineTo(x-camX+8,y-camY+10);ctx.closePath();ctx.fill();
+  }
   for (const d of level.decors) {
     if (d.kind === "ruin") drawDecor(ctx, d, camX, camY, level);
   }

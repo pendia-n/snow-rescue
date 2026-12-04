@@ -1,3 +1,5 @@
+// @ts-ignore Browser helper shared with the other Balagan games.
+import {activeCampaigns,campaignImage,drawCampaigns} from './world-campaigns.js';
 import { Sfx } from "./audio";
 import { drawWorld } from "./draw";
 import { generateLevel } from "./generate";
@@ -72,6 +74,25 @@ export class World {
   private runRescues = 0;
   private runRevives = 0;
   private carriedCoins = 0;
+  private roundNumber = 1;
+  private airplaneEligibleAt = 12;
+  private airplaneHeld = false;
+  private airplanePending = false;
+  airplane: Box | null = null;
+  ads: {x:number;image:HTMLImageElement;expires:number}[] = [];
+  private adGeneration = 0;
+
+  private async prepareAds(generation:number){
+    const rows=await activeCampaigns();
+    if(generation!==this.adGeneration||!rows.length)return;
+    const count=Math.min(rows.length,Math.random()<.5?1:2);
+    const picks=drawCampaigns(rows,count);
+    const nearStart=Math.random()<.5;
+    const images=await Promise.all(picks.map(campaignImage));
+    if(generation!==this.adGeneration)return;
+    const origin=nearStart?this.level.spawn.x+75:this.level.flag.x-130;
+    this.ads=images.flatMap((image:HTMLImageElement|null,index:number)=>image?[{image,x:origin+index*68,expires:(picks[index].ends??0)*1000}]:[]);
+  }
 
   private collectRidgeCoins() {
     this.carriedCoins += this.level.coins.filter(coin => coin.taken).length;
@@ -79,6 +100,9 @@ export class World {
 
   private resetRun(index: number) {
     this.firstRidge = index;
+    this.roundNumber = 1;
+    this.airplaneEligibleAt = 12;
+    this.airplaneHeld = this.airplanePending = false;
     this.runRescues = 0;
     this.runRevives = 0;
     this.carriedCoins = 0;
@@ -95,7 +119,8 @@ export class World {
       this.resetRun(0);
     }
     this.runRescues = info.count;
-    this.challenge = info.count < 50 ? info : null;
+    this.roundNumber = info.count+1;
+    this.challenge = info;
     this.replay = [];
     this.sfx.unlock();
     this.loadRidge(info.count % RIDGES.length, true, info.seed);
@@ -108,6 +133,7 @@ export class World {
       sfx:new Sfx(),mode:'play',replaying:true,challenge:null,flash:0,trauma:0});
     w.sfx.setMuted(true);
     w.runRescues=count;
+    w.roundNumber=count+1;
     w.loadRidge(count % RIDGES.length, true, seed);
     for(const mask of inputs){
       if(w.mode!=='play')return false;
@@ -255,12 +281,14 @@ export class World {
     this.hudDirty = true;
   }
 
+  get reviveCost() { return this.level.volcano ? 20 : RESET_COST; }
+
   backToLantern() {
-    if (this.mode !== "dead" || this.runRevives >= 2 || this.coinBalance() < RESET_COST) return;
+    if (this.mode !== "dead" || this.runRevives >= 2 || this.coinBalance() < this.reviveCost) return;
     const cps = this.level.checkpoints.filter((c) => c.lit);
     const cp = cps[cps.length - 1] ?? this.level.checkpoints[0];
     if (!cp) return;
-    this.spentCoins += RESET_COST;
+    this.spentCoins += this.reviveCost;
     this.runRevives++;
     this.challenge = null;
     this.replay = [];
@@ -300,12 +328,15 @@ export class World {
     this.hudDirty = true;
   }
 
-  nextRidge() {
+  nextRidge(skip = false) {
     if (this.mode !== "clear" || this.challenge) return;
+    if(skip&&!this.airplaneHeld)return;
     this.collectRidgeCoins();
     this.runRescues++;
+    if(skip){this.airplaneHeld=false;this.airplaneEligibleAt=this.roundNumber+12;}
+    this.roundNumber+=skip?2:1;
     const seed = crypto.getRandomValues(new Uint32Array(1))[0]!;
-    this.loadRidge((this.ridge + 1) % RIDGES.length, true, seed);
+    this.loadRidge((this.ridge + (skip?2:1)) % RIDGES.length, true, seed);
     this.mode = "play";
     this.pushHud();
   }
@@ -354,6 +385,7 @@ export class World {
       coinBalance: this.coinBalance(),
       runRescues: this.runRescues,
       revivesLeft: 2 - this.runRevives,
+      canSkip: this.airplaneHeld && !this.challenge,
       wind: this.wind,
       snowballNear: this.snowballs.some(ball => Math.abs(ball.x - this.player.x) < 145 && Math.abs(ball.y - this.player.y) < 55),
       coinMax: this.level.coins.length,
@@ -373,7 +405,19 @@ export class World {
 
   private loadRidge(index: number, resetPlayer: boolean, seed = this.save.seeds[index] ?? 184221) {
     this.ridge = index;
-    this.level = generateLevel(index, seed, this.runRescues % 35 >= 30);
+    this.runRevives = 0;
+    this.level = generateLevel(index, seed, (this.roundNumber-1) % 20 >= 15);
+    this.airplanePending = false;
+    this.airplane = null;
+    const generation=++this.adGeneration;
+    this.ads=[];
+    if(!this.replaying){
+      if(!this.level.volcano&&Math.random()<.65)void this.prepareAds(generation);
+      if(!this.challenge&&!this.airplaneHeld&&this.roundNumber>=this.airplaneEligibleAt&&Math.random()<.15){
+        const platform=this.level.solids.find(s=>s.x>this.level.spawn.x+200&&s.x<this.level.flag.x-100&&s.w>=40);
+        if(platform)this.airplane={x:platform.x+platform.w/2-9,y:platform.y-22,w:18,h:14};
+      }
+    }
     this.playTime = 0;
     this.wind = 0;
     this.weather=mulberry32(seed ^ 0x3e17);
@@ -821,7 +865,12 @@ export class World {
 
   private touchFlag() {
     if (this.mode !== "play") return;
+    if(this.airplane&&overlaps(this.player,this.airplane)){
+      this.airplane=null;this.airplanePending=true;
+    }
     if (!overlaps(this.player, this.level.flag)) return;
+    if(this.airplanePending)this.airplaneHeld=true;
+    this.airplanePending=false;
     this.mode = "clear";
     this.player.vx = 0;
     this.sfx.flag();
@@ -837,6 +886,7 @@ export class World {
   private die() {
     if (this.mode !== "play") return;
     this.mode = "dead";
+    this.airplane=null;this.airplanePending=false;
     this.clearInput();
     this.sfx.hurt();
     this.trauma = 0.85;

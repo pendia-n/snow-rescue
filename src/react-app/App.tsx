@@ -78,7 +78,7 @@ export default function App() {
       if(!response.ok)throw Error('Ridge could not be verified. Try again.');
       const info=await response.json();
       world.startChallenge(info);
-      setNotice(info.count === 50 ? '50 rescues · 5 Balagan tokens earned' : '');
+      setNotice(advance && info.count % 10 === 0 ? '10 more verified rescues · 2 Balagan tokens earned' : '');
     }catch(error){setNotice((error as Error).message)}finally{setChecking(false)}
   }
   const mode = hud?.mode ?? "menu";
@@ -130,7 +130,7 @@ export default function App() {
               {playing && <div className="scene-hud">
                 <span>◆ {hud?.coinBalance} coins</span>
                 <span>♨ {hud?.lit} / {hud?.lanterns} lanterns</span>
-                {worldRef.current?.challenge && <span>{hud?.runRescues} / 50 clean rescues</span>}
+                {worldRef.current?.challenge && <span>{hud?.runRescues} verified rescues</span>}
                 {hud?.snowballNear && <span>Snowball · Jump</span>}
                 {hud && Math.abs(hud.wind) > .2 && <span>Gust {hud.wind > 0 ? "→" : "←"}</span>}
               </div>}
@@ -144,8 +144,7 @@ export default function App() {
                 <p>Cross the ridge, light the lanterns, and reach the traveler waiting at the beacon.</p>
                 <div className="choices">
                   <button className="primary" type="button" disabled={!hud} onClick={begin(0)}>Start climbing <span aria-hidden="true">→</span></button>
-                  <button type="button" disabled={!hud} onClick={visit("openSelect")} data-l10n="Choose a ridge">Choose a ridge</button>
-                  <button type="button" disabled={checking || !hud} onClick={() => challenge()}>50-rescue challenge · earn 5 tokens</button>
+                  <button type="button" disabled={checking || !hud} onClick={() => challenge()}>Verified rescue challenge · earn 2 tokens per 10 clears</button>
                 </div>
               </Panel>
             )}
@@ -171,7 +170,6 @@ export default function App() {
                 <div className="choices">
                   <button className="primary" type="button" onClick={visit("resume")} data-l10n="Resume climb">Resume climb</button>
                   <button type="button" onClick={visit("restartRun")}>Restart run</button>
-                  <button type="button" onClick={visit("openSelect")} data-l10n="Choose a ridge">Choose a ridge</button>
                 </div>
               </Panel>
             )}
@@ -179,11 +177,11 @@ export default function App() {
             {mode === "dead" && (
               <Panel variant="result-panel">
                 <p className="label">Lost your footing</p>
-                <h2>{hud && hud.revivesLeft > 0 && hud.coinBalance >= 10 ? "The lantern is still lit." : "Your run is over."}</h2>
+                <h2>{hud && hud.revivesLeft > 0 && hud.coinBalance >= (worldRef.current?.reviveCost ?? 10) ? "The lantern is still lit." : "Your run is over."}</h2>
                 <p>{hud?.runRescues} rescued · {hud?.coinBalance} coins · {hud?.revivesLeft} revives left</p>
-                {worldRef.current?.challenge && <p>Returning to a lantern ends eligibility for the 50-rescue reward in this run.</p>}
+                {worldRef.current?.challenge && <p>Returning to a lantern ends eligibility for verified checkpoint rewards in this run.</p>}
                 <div className="choices">
-                  {hud && hud.revivesLeft > 0 && hud.coinBalance >= 10 && <button className="primary" type="button" onClick={visit("backToLantern")}>Return to lantern · 10 coins</button>}
+                  {hud && hud.revivesLeft > 0 && hud.coinBalance >= (worldRef.current?.reviveCost ?? 10) && <button className="primary" type="button" onClick={visit("backToLantern")}>Return to lantern · {worldRef.current?.reviveCost ?? 10} coins</button>}
                   <button type="button" onClick={visit("restartRun")}>Start a new run</button>
                   <button type="button" onClick={visit("openMenu")} data-l10n="Back">Back</button>
                 </div>
@@ -196,6 +194,7 @@ export default function App() {
                 <div><p className="label">Ridge cleared</p><h2>Rescue complete!</h2>
                   <p>{hud.name} · {clock(hud.time)} · {hud.coins}/{hud.coinMax} markers</p>
                   <div className="choices">
+                    {hud.canSkip && <button type="button" onClick={()=>worldRef.current?.nextRidge(true)}>Use airplane · skip next ridge</button>}
                     <button className="primary" type="button" disabled={checking} onClick={worldRef.current?.challenge ? () => challenge(true) : visit("nextRidge")}>Next ridge</button>
                     <button type="button" onClick={visit("openMenu")} data-l10n="Back">Back</button>
                   </div>
@@ -220,7 +219,7 @@ export default function App() {
         </section>
 
         <aside className="guide" aria-label="How to play">
-          <div><strong>Read the ridge</strong><p>Double jump across gaps and watch for ice, snowballs, and gusts. A lantern revive costs 10 coins. You get two per run.</p></div>
+          <div><strong>Read the ridge</strong><p>Double jump across gaps and watch for ice, snowballs, and gusts. You get two lantern revives each round. Each costs 10 coins on snow ridges or 20 coins on volcano ridges. Five volcano ridges follow every 15 snow ridges. In free play, a rare airplane may appear starting at ridge 12. Pick it up and clear the ridge to keep it. Use it after a clear to skip the next ridge. If you fall before the clear, the pickup is lost. After using it, another can appear 12 ridges later. Leaving the run clears it.</p></div>
           <div className="input-guide"><strong>Keyboard or touch</strong><p><kbd>←</kbd> <kbd>→</kbd> move <kbd>Space</kbd> jump <kbd>↓</kbd> + jump drops through thin shelves.</p></div>
         </aside>
       </main>
