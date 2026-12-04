@@ -202,7 +202,7 @@ export default function App() {
                 <p className="label">Lost your footing</p>
                 <h2>{hud && hud.revivesLeft > 0 && hud.coinBalance >= (worldRef.current?.reviveCost ?? 10) ? "The lantern is still lit." : "Your run is over."}</h2>
                 <p>{hud?.runRescues} rescued · {hud?.coinBalance} coins · {hud?.revivesLeft} revives left</p>
-                {worldRef.current?.challenge && <p>Returning to a lantern ends eligibility for verified checkpoint rewards in this run.</p>}
+
                 <div className="choices">
                   {hud?.canContinue && <button type="button" disabled={checking} onClick={buyContinuation}>Continue · 3 Balagan tokens</button>}
                   {hud && hud.revivesLeft > 0 && hud.coinBalance >= (worldRef.current?.reviveCost ?? 10) && <button className="primary" type="button" onClick={visit("backToLantern")}>Return to lantern · {worldRef.current?.reviveCost ?? 10} coins</button>}

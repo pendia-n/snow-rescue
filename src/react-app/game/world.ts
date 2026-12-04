@@ -131,20 +131,32 @@ export class World {
     this.mode = "play";
     this.pushHud();
   }
-  static verifyRidge(seed:number,count:number,inputs:number[]){
+  static verifyRidge(seed:number,count:number,inputs:number[],coins=0,paid=false){
     const w=Object.create(World.prototype) as World;
     Object.assign(w,{save:loadSave(),keys:new Set(),touch:{},particles:[],reducedMotion:true,
-      sfx:new Sfx(),mode:'play',replaying:true,challenge:null,flash:0,trauma:0});
+      sfx:new Sfx(),mode:'play',replaying:true,challenge:null,flash:0,trauma:0,
+      carriedCoins:coins,spentCoins:0,runRevives:0,extraRevive:false,boughtContinuation:false,
+      onHud:()=>{},time:0,hudDirty:false,airplaneHeld:false,adGeneration:0});
     w.sfx.setMuted(true);
     w.runRescues=count;
     w.roundNumber=count+1;
     w.loadRidge(count % RIDGES.length, true, seed);
     for(const mask of inputs){
+      if(mask<0){
+        if(w.mode!=='dead')return false;
+        if(mask===-1){
+          if(w.runRevives>=w.reviveAllowance||w.coinBalance()<w.reviveCost)return false;
+          w.spentCoins+=w.reviveCost;w.runRevives++;
+        }else if(mask===-2&&paid&&w.runRevives>=2&&!w.boughtContinuation){
+          w.boughtContinuation=w.extraRevive=true;
+        }else return false;
+        w.returnToLantern();continue;
+      }
       if(w.mode!=='play')return false;
       const actions={moveX:((mask>>4)-100)/100,moveY:mask&1?1:0,jumpHeld:Boolean(mask&2),jumpPressed:Boolean(mask&4)};
       w.simulate(STEP,actions);
     }
-    return w.mode==='clear';
+    return w.mode==='clear'?{coins:w.coinBalance()}:false;
   }
   private spentCoins = 0;
   private nextStorm = 9;
@@ -295,13 +307,14 @@ export class World {
     const id=this.continuationId??=crypto.randomUUID();
     this.buyingContinuation=true;
     try{
-      const response=await fetch('/api/continue',{method:'POST',body:JSON.stringify({id})});
+      const response=await fetch('/api/continue',{method:'POST',body:JSON.stringify({id,challenge:this.challenge})});
       if(!response.ok){
         const body=await response.json().catch(()=>({}));
         throw Error(response.status===401?'Sign in to Balagan before buying a continuation.':body.error??'Wallet unavailable. Try again.');
       }
       if(this.mode!=='dead'||this.continuationId!==id)return;
       this.boughtContinuation=this.extraRevive=true;
+      if(this.challenge)this.replay.push(-2);
       this.returnToLantern();
     }finally{this.buyingContinuation=false;}
   }
@@ -310,6 +323,7 @@ export class World {
     if (this.mode !== "dead" || this.runRevives >= this.reviveAllowance || this.coinBalance() < this.reviveCost) return;
     this.spentCoins += this.reviveCost;
     this.runRevives++;
+    if(this.challenge)this.replay.push(-1);
     this.returnToLantern();
   }
 
@@ -317,8 +331,6 @@ export class World {
     const cps = this.level.checkpoints.filter((c) => c.lit);
     const cp = cps[cps.length - 1] ?? this.level.checkpoints[0];
     if (!cp) return;
-    this.challenge = null;
-    this.replay = [];
     this.snowballs = [];
     this.nextBall = this.playTime + 6;
     this.player = this.makePlayer(cp.x, cp.y - PLAYER_H);
