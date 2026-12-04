@@ -19,13 +19,13 @@ function ri(rng: () => number, a: number, b: number) {
   return a + Math.floor(rng() * (b - a + 1));
 }
 
-export function generateLevel(index: number, seed: number): Level {
+export function generateLevel(index: number, seed: number, volcano = false): Level {
   const meta = RIDGES[index] ?? RIDGES[0]!;
   const rng = mulberry32(seed);
   const noise = makeNoise2D(rng);
   const gapMin = 2 + (index >= 3 ? 1 : 0);
   const gapMax = Math.min(6, 3 + index);
-  const spikeChance = 0.08 + index * 0.095;
+  const spikeChance = 0.08 + index * 0.095 + (volcano ? .18 : 0);
   const moverChance = 0.32 + index * 0.1;
 
   const solids: Solid[] = [];
@@ -303,7 +303,8 @@ export function generateLevel(index: number, seed: number): Level {
   return {
     seed,
     index,
-    name: meta.name,
+    volcano,
+    name: volcano ? "Volcanic ridge" : meta.name,
     blurb: meta.blurb,
     width,
     height: HEIGHT,

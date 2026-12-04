@@ -107,6 +107,7 @@ export class World {
     Object.assign(w,{save:loadSave(),keys:new Set(),touch:{},particles:[],reducedMotion:true,
       sfx:new Sfx(),mode:'play',replaying:true,challenge:null,flash:0,trauma:0});
     w.sfx.setMuted(true);
+    w.runRescues=count;
     w.loadRidge(count % RIDGES.length, true, seed);
     for(const mask of inputs){
       if(w.mode!=='play')return false;
@@ -372,7 +373,7 @@ export class World {
 
   private loadRidge(index: number, resetPlayer: boolean, seed = this.save.seeds[index] ?? 184221) {
     this.ridge = index;
-    this.level = generateLevel(index, seed);
+    this.level = generateLevel(index, seed, this.runRescues % 35 >= 30);
     this.playTime = 0;
     this.wind = 0;
     this.weather=mulberry32(seed ^ 0x3e17);
@@ -616,12 +617,12 @@ export class World {
 
     const p = this.player;
     if (this.playTime >= this.nextBall) {
-      this.nextBall = this.playTime + 8 + this.weather() * 9;
+      this.nextBall = this.playTime + (this.level.volcano ? 4 : 8) + this.weather() * (this.level.volcano ? 4 : 9);
       const direction = this.weather() < .78 ? 1 : -1;
       const x = p.x + direction * (165 + this.weather() * 45);
       const platforms = this.level.solids.filter(s => x > s.x + 10 && x < s.x + s.w - 10 && Math.abs(s.y - (p.y + p.h)) < 74);
       const surface = platforms.sort((a, b) => Math.abs(a.y - p.y - p.h) - Math.abs(b.y - p.y - p.h))[0];
-      if (surface) this.snowballs.push({ x, y: surface.y - 11, vx: -direction * (78 + this.weather() * 40), vy: 0, radius: 11, age: 0 });
+      if (surface) this.snowballs.push({ x, y: surface.y - (this.level.volcano ? 55 : 11), vx: -direction * (78 + this.weather() * 40), vy: 0, radius: 11, age: 0 });
       else this.nextBall = this.playTime + 2;
     }
     for (const ball of this.snowballs) {
@@ -633,13 +634,21 @@ export class World {
       for (const s of this.level.solids) {
         if (ball.x >= s.x && ball.x <= s.x + s.w && bottom <= s.y + .1 && ball.y + ball.radius >= s.y) {
           ball.y = s.y - ball.radius;
-          ball.vy = 0;
+          ball.vy = this.level.volcano ? -155 : 0;
           break;
         }
       }
       const dx = ball.x - clamp(ball.x, p.x, p.x + p.w);
       const dy = ball.y - clamp(ball.y, p.y, p.y + p.h);
       if (p.invuln <= 0 && dx * dx + dy * dy < (ball.radius - 1) ** 2) this.die();
+    }
+    if(this.level.volcano && p.invuln<=0){
+      const vent=Math.round((p.x-340)/440);
+      const ventX=340+vent*440;
+      const plume=(this.playTime+vent*.7)%6;
+      if(vent>=0 && Math.abs(p.x-ventX)<15 && p.y>220 && plume>=4 && plume<5.5) this.die();
+      const lavaY=this.level.height-17+Math.sin(this.playTime*1.6)*12;
+      if(p.y+p.h>lavaY) this.die();
     }
     this.snowballs = this.snowballs.filter(ball => ball.age < 9 && ball.y < this.level.height && ball.x > -20 && ball.x < this.level.width + 20);
   }

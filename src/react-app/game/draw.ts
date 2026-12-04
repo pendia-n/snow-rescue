@@ -47,12 +47,17 @@ export function drawWorld(world: World) {
   ctx.save();
   ctx.translate(shakeX, shakeY);
 
-  const palette = PALETTES[level.index] ?? PALETTES[0];
+  const palette = level.volcano ? {sky:"#2d182b",horizon:"#d36d38",light:"#ffa76b",far:"#955b50",mid:"#693c42",near:"#452c37",shadow:"#271d29",rock:"#573643",snow:"#ae735d"} : PALETTES[level.index] ?? PALETTES[0];
   drawSky(ctx, level, world.camX);
+  if(level.volcano){
+    const glow=ctx.createLinearGradient(0,0,0,VIEW_H);
+    glow.addColorStop(0,'#2d182b');glow.addColorStop(1,'#d36d38');
+    ctx.fillStyle=glow;ctx.fillRect(0,0,VIEW_W,VIEW_H);
+  }
   drawRidge(ctx, level, world.camX, world.camY, 0, 0.12, 151, 103, palette.far);
   drawRidge(ctx, level, world.camX, world.camY, 1, 0.25, 182, 84, palette.mid);
   drawRidge(ctx, level, world.camX, world.camY, 2, 0.45, 214, 54, palette.near);
-  drawTreeLine(ctx, level, world.camX, world.camY, palette.near);
+  if(!level.volcano) drawTreeLine(ctx, level, world.camX, world.camY, palette.near);
 
   const camX = world.camX;
   const camY = world.camY;
@@ -70,14 +75,27 @@ export function drawWorld(world: World) {
     if (ic.x < camX - 15 || ic.x > camX + VIEW_W + 15) continue;
     if (ic.state !== "gone") drawIcicle(ctx, ic.x - camX, ic.y - camY, ic.state === "fall");
   }
+  if(level.volcano){
+    const lavaY=level.height-17+Math.sin(world.playTime*1.6)*12-camY;
+    ctx.fillStyle="#a72624";ctx.fillRect(0,lavaY,VIEW_W,VIEW_H);
+    ctx.fillStyle="#ff9741";ctx.fillRect(0,lavaY,VIEW_W,3);
+    for(let vent=Math.max(0,Math.floor((camX-340)/440));340+vent*440<camX+VIEW_W+20;vent++){
+      const phase=(world.playTime+vent*.7)%6;
+      if(phase<3.2 || phase>=5.5)continue;
+      const x=340+vent*440-camX;
+      const plume=ctx.createLinearGradient(0,220-camY,0,level.height-camY);
+      plume.addColorStop(0,"#a3b85228");plume.addColorStop(1,phase>=4?"#849b3acc":"#849b3a55");
+      ctx.fillStyle=plume;ctx.fillRect(x-15,220-camY,30,level.height-220);
+    }
+  }
   for (const ball of world.snowballs) {
     ctx.save();
     ctx.translate(ball.x - camX, ball.y - camY);
     ctx.rotate(ball.age * ball.vx / ball.radius);
     const snow = ctx.createRadialGradient(-4,-5,1,1,2,ball.radius+3);
-    snow.addColorStop(0,"#ffffff");
-    snow.addColorStop(.56,"#dbeef2");
-    snow.addColorStop(1,"#6890ac");
+    snow.addColorStop(0,level.volcano?"#fff0a6":"#ffffff");
+    snow.addColorStop(.56,level.volcano?"#ff8c35":"#dbeef2");
+    snow.addColorStop(1,level.volcano?"#a52621":"#6890ac");
     ctx.fillStyle = snow;
     ctx.strokeStyle = "#91b3cb";
     ctx.lineWidth = 2;
@@ -159,7 +177,7 @@ export function drawWorld(world: World) {
 }
 
 function drawSky(ctx: CanvasRenderingContext2D, level: Level, camX: number) {
-  const palette = PALETTES[level.index] ?? PALETTES[0];
+  const palette = level.volcano ? {sky:"#2d182b",horizon:"#d36d38",light:"#ffa76b",far:"#955b50",mid:"#693c42",near:"#452c37",shadow:"#271d29",rock:"#573643",snow:"#ae735d"} : PALETTES[level.index] ?? PALETTES[0];
   const sky = ctx.createLinearGradient(0, 0, 0, VIEW_H * 0.88);
   sky.addColorStop(0, palette.sky);
   sky.addColorStop(1, palette.horizon);
@@ -294,7 +312,7 @@ function drawCliff(
   const visibleEnd = Math.min(s.x + s.w, camX + VIEW_W + 16);
   const y = s.y - camY;
   if (visibleEnd <= visibleStart || y > VIEW_H + 9) return;
-  const palette = PALETTES[level.index] ?? PALETTES[0];
+  const palette = level.volcano ? {sky:"#2d182b",horizon:"#d36d38",light:"#ffa76b",far:"#955b50",mid:"#693c42",near:"#452c37",shadow:"#271d29",rock:"#573643",snow:"#ae735d"} : PALETTES[level.index] ?? PALETTES[0];
   const x = visibleStart - camX;
   const width = visibleEnd - visibleStart;
   const oneWay = s.kind === "oneway";

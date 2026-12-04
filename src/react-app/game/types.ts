@@ -44,6 +44,7 @@ export type Decor = {
 export type Flag = { x: number; y: number; w: number; h: number };
 
 export type Level = {
+  volcano: boolean;
   seed: number;
   index: number;
   name: string;
