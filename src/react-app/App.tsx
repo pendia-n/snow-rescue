@@ -220,7 +220,6 @@ export default function App() {
                   <div className="choices">
                     {hud.canSkip && <button type="button" onClick={()=>worldRef.current?.nextRidge(true)}>Use airplane · skip next ridge</button>}
                     <button className="primary" type="button" disabled={checking} onClick={worldRef.current?.challenge ? (clearedInfo ? nextVerified : () => challenge(true)) : visit("nextRidge")}>Next ridge</button>
-                    <button type="button" onClick={visit("openMenu")} data-l10n="Back">Back</button>
                   </div>
                 </div>
               </Panel>
