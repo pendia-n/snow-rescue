@@ -73,6 +73,10 @@ export class World {
   private firstRidge = 0;
   private runRescues = 0;
   private runRevives = 0;
+  private extraRevive = false;
+  private boughtContinuation = false;
+  private continuationId: string | null = null;
+  private buyingContinuation = false;
   private carriedCoins = 0;
   private roundNumber = 1;
   private airplaneEligibleAt = 12;
@@ -263,6 +267,7 @@ export class World {
   }
 
   openMenu() {
+    if(this.buyingContinuation)return;
     this.challenge=null;
     this.mode = "menu";
     this.hudDirty = true;
@@ -283,13 +288,35 @@ export class World {
 
   get reviveCost() { return this.level.volcano ? 20 : RESET_COST; }
 
+  private get reviveAllowance(){return 2+Number(this.extraRevive);}
+
+  async continueWithTokens(){
+    if(this.mode!=='dead'||this.runRevives<2||this.boughtContinuation||this.buyingContinuation)return;
+    const id=this.continuationId??=crypto.randomUUID();
+    this.buyingContinuation=true;
+    try{
+      const response=await fetch('/api/continue',{method:'POST',body:JSON.stringify({id})});
+      if(!response.ok){
+        const body=await response.json().catch(()=>({}));
+        throw Error(response.status===401?'Sign in to Balagan before buying a continuation.':body.error??'Wallet unavailable. Try again.');
+      }
+      if(this.mode!=='dead'||this.continuationId!==id)return;
+      this.boughtContinuation=this.extraRevive=true;
+      this.returnToLantern();
+    }finally{this.buyingContinuation=false;}
+  }
+
   backToLantern() {
-    if (this.mode !== "dead" || this.runRevives >= 2 || this.coinBalance() < this.reviveCost) return;
+    if (this.mode !== "dead" || this.runRevives >= this.reviveAllowance || this.coinBalance() < this.reviveCost) return;
+    this.spentCoins += this.reviveCost;
+    this.runRevives++;
+    this.returnToLantern();
+  }
+
+  private returnToLantern(){
     const cps = this.level.checkpoints.filter((c) => c.lit);
     const cp = cps[cps.length - 1] ?? this.level.checkpoints[0];
     if (!cp) return;
-    this.spentCoins += this.reviveCost;
-    this.runRevives++;
     this.challenge = null;
     this.replay = [];
     this.snowballs = [];
@@ -305,6 +332,7 @@ export class World {
   }
 
   restartRun() {
+    if(this.buyingContinuation)return;
     this.begin(this.firstRidge);
   }
 
@@ -384,7 +412,8 @@ export class World {
       coins,
       coinBalance: this.coinBalance(),
       runRescues: this.runRescues,
-      revivesLeft: 2 - this.runRevives,
+      revivesLeft: this.reviveAllowance - this.runRevives,
+      canContinue: this.runRevives>=2&&!this.boughtContinuation,
       canSkip: this.airplaneHeld && !this.challenge,
       wind: this.wind,
       snowballNear: this.snowballs.some(ball => Math.abs(ball.x - this.player.x) < 145 && Math.abs(ball.y - this.player.y) < 55),
@@ -406,6 +435,8 @@ export class World {
   private loadRidge(index: number, resetPlayer: boolean, seed = this.save.seeds[index] ?? 184221) {
     this.ridge = index;
     this.runRevives = 0;
+    this.extraRevive=this.boughtContinuation=false;
+    this.continuationId=null;
     this.level = generateLevel(index, seed, (this.roundNumber-1) % 20 >= 15);
     this.airplanePending = false;
     this.airplane = null;

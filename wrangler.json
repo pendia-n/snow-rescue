@@ -25,6 +25,10 @@
     {
       "binding": "BALAGAN",
       "service": "balagan"
+    },
+    {
+      "binding": "BALAGAN_WALLET",
+      "service": "balagan-game-wallet"
     }
   ],
   "d1_databases": [

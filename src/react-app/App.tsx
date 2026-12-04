@@ -68,6 +68,13 @@ export default function App() {
 
   const [notice,setNotice]=useState('');
   const [checking,setChecking]=useState(false);
+  async function buyContinuation(){
+    if(checking)return;
+    setChecking(true);
+    try{await worldRef.current?.continueWithTokens();}
+    catch(error){setNotice((error as Error).message);}
+    finally{setChecking(false);}
+  }
   async function challenge(advance=false){
     const world=worldRef.current;if(!world||checking)return;
     setChecking(true);
@@ -181,6 +188,7 @@ export default function App() {
                 <p>{hud?.runRescues} rescued · {hud?.coinBalance} coins · {hud?.revivesLeft} revives left</p>
                 {worldRef.current?.challenge && <p>Returning to a lantern ends eligibility for verified checkpoint rewards in this run.</p>}
                 <div className="choices">
+                  {hud?.canContinue && <button type="button" disabled={checking} onClick={buyContinuation}>Continue · 3 Balagan tokens</button>}
                   {hud && hud.revivesLeft > 0 && hud.coinBalance >= (worldRef.current?.reviveCost ?? 10) && <button className="primary" type="button" onClick={visit("backToLantern")}>Return to lantern · {worldRef.current?.reviveCost ?? 10} coins</button>}
                   <button type="button" onClick={visit("restartRun")}>Start a new run</button>
                   <button type="button" onClick={visit("openMenu")} data-l10n="Back">Back</button>
@@ -219,7 +227,7 @@ export default function App() {
         </section>
 
         <aside className="guide" aria-label="How to play">
-          <div><strong>Read the ridge</strong><p>Double jump across gaps and watch for ice, snowballs, and gusts. You get two lantern revives each round. Each costs 10 coins on snow ridges or 20 coins on volcano ridges. Five volcano ridges follow every 15 snow ridges. In free play, a rare airplane may appear starting at ridge 12. Pick it up and clear the ridge to keep it. Use it after a clear to skip the next ridge. If you fall before the clear, the pickup is lost. After using it, another can appear 12 ridges later. Leaving the run clears it.</p></div>
+          <div><strong>Read the ridge</strong><p>Double jump across gaps and watch for ice, snowballs, and gusts. You get two lantern revives each round. Each costs 10 coins on snow ridges or 20 coins on volcano ridges. Five volcano ridges follow every 15 snow ridges. After using both revives, spend 3 Balagan tokens to return immediately and unlock one additional lantern revive in that round. In free play, a rare airplane may appear starting at ridge 12. Pick it up and clear the ridge to keep it. Use it after a clear to skip the next ridge. If you fall before the clear, the pickup is lost. After using it, another can appear 12 ridges later. Leaving the run clears it.</p></div>
           <div className="input-guide"><strong>Keyboard or touch</strong><p><kbd>←</kbd> <kbd>→</kbd> move <kbd>Space</kbd> jump <kbd>↓</kbd> + jump drops through thin shelves.</p></div>
         </aside>
       </main>

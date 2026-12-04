@@ -27,9 +27,17 @@ export default {async fetch(req,env){
  const path=new URL(req.url).pathname;
  if(path==='/api/health')return json({game:'Snow Rescue',status:'ok'});
  const auth=await gameAuth(req,env,'snow-rescue');if(auth)return auth;
- if(!['/api/streak/start','/api/streak/clear'].includes(path))return env.ASSETS.fetch(req);
+ if(!['/api/streak/start','/api/streak/clear','/api/continue'].includes(path))return env.ASSETS.fetch(req);
  if(req.method!=='POST'||req.headers.get('Origin')!==new URL(req.url).origin)return json({},403);
  const user=await gameUser(req,env,'snow-rescue');if(!user)return json({},401);
  if(Number(req.headers.get('Content-Length')||Infinity)>200000)return json({},413);
+ if(path==='/api/continue'){
+  const {id}=await req.json();
+  if(typeof id!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id))return json({error:'Invalid continuation.'},400);
+  const payment=await env.BALAGAN_WALLET.fetch('https://wallet/entry',{method:'POST',body:JSON.stringify({userId:user.id,game:'snow-rescue-continue',runId:id})});
+  if(payment.status===402)return json({error:'You need 3 Balagan tokens.'},402);
+  if(!payment.ok)return json({error:'Wallet unavailable. Retry to recover this continuation.'},503);
+  return json({continued:true});
+ }
  return env.STREAK.get(env.STREAK.idFromName(user.id)).fetch('https://streak/run',{method:'POST',body:JSON.stringify({path:path.split('/').pop(),user:user.id,body:await req.json()})});
 }};
