@@ -26,13 +26,23 @@ function hubFetch(env,path,init) {
 
 export async function gameAuth(request, env, game) {
   const url = new URL(request.url);
+  if(url.pathname==='/auth/visit' && request.method==='POST'){
+    if(request.headers.get('Origin')!==url.origin)return new Response(null,{status:403});
+    const token=cookie(request,SESSION_COOKIE);
+    if(!token)return Response.json(null);
+    const result=await hubFetch(env,'/api/session',{headers:{'X-Balagan-Visit':'1','X-Balagan-Game':game,Authorization:'Bearer '+token}});
+    if(result.status===401)return Response.json(null);
+    return result;
+  }
   if (request.method !== 'GET') return null;
-  if (url.pathname === '/auth/start') {
+  if (url.pathname === '/auth/start' || url.pathname === '/auth/restore') {
+    if(await gameUser(request,env,game))return redirect(safePath(url.searchParams.get('next')));
     const verifier = random(32), state = random(16);
     const next = safePath(url.searchParams.get('next'));
     const challenge = await proof(verifier);
-    const target = url.searchParams.get('action') === 'register' ? '/register' : '/api/authorize';
+    const target = url.pathname!=='/auth/restore' && url.searchParams.get('action') === 'register' ? '/register' : '/api/authorize';
     const query = new URLSearchParams({ game, challenge, state });
+    if(url.pathname==='/auth/restore')query.set('prompt','none');
     return redirect(hub + target + '?' + query, [
       pendingCookie + '=' + encodeURIComponent(JSON.stringify({ verifier,state,next })) + attrs + '900'
     ]);
@@ -42,6 +52,7 @@ export async function gameAuth(request, env, game) {
   try { pending = JSON.parse(decodeURIComponent(cookie(request,pendingCookie) || 'null')); }
   catch { pending = null; }
   const code = url.searchParams.get('code');
+  if(pending&&pending.state===url.searchParams.get('state')&&url.searchParams.get('guest')==='1')return redirect(safePath(pending.next),[pendingCookie+'='+attrs+'0']);
   if (!pending || !code || pending.state !== url.searchParams.get('state')) return new Response('Sign-in expired. Return to the game and sign in again.',{status:400});
   const result = await hubFetch(env, '/api/exchange', { method:'POST', headers:{
     'X-Balagan-Game':game, 'X-Balagan-Code':code, 'X-Balagan-Proof':pending.verifier
